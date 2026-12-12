@@ -1,0 +1,2679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>方块大冲关 · 3 分钟竞速</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #0b1020;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  #c { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* ============ HUD ============ */
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; z-index: 5; }
+  #timer {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    font-size: 42px; font-weight: 900; font-variant-numeric: tabular-nums;
+    letter-spacing: 2px; padding: 4px 26px; border-radius: 16px;
+    background: rgba(9, 16, 34, .62); border: 3px solid rgba(255,255,255,.22);
+    box-shadow: 0 6px 0 rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.25);
+    text-shadow: 0 3px 0 rgba(0,0,0,.35);
+  }
+  #timer.warn { color: #ff6272; animation: pulse .7s infinite; }
+  @keyframes pulse { 50% { transform: translateX(-50%) scale(1.07); } }
+
+  #ranks {
+    position: absolute; top: 16px; left: 16px; min-width: 232px;
+    background: rgba(9, 16, 34, .55); border: 2px solid rgba(255,255,255,.16);
+    border-radius: 16px; padding: 10px 12px 8px; backdrop-filter: blur(6px);
+    box-shadow: 0 8px 22px rgba(0,0,0,.25);
+  }
+  #ranks .title {
+    font-size: 12px; letter-spacing: 3px; opacity: .7; margin-bottom: 6px; font-weight: 700;
+  }
+  .rank-row {
+    display: flex; align-items: center; gap: 8px; padding: 4px 6px;
+    border-radius: 9px; font-size: 14px; font-weight: 700; line-height: 1;
+  }
+  .rank-row.me { background: rgba(255, 214, 102, .22); box-shadow: inset 0 0 0 1px rgba(255,214,102,.5); }
+  .rank-row .pl { width: 18px; text-align: center; opacity: .8; font-weight: 900; }
+  .rank-row .dot { width: 10px; height: 10px; border-radius: 3px; box-shadow: 0 0 0 2px rgba(0,0,0,.2); }
+  .rank-row .nm { flex: 1; }
+  .rank-row .pct { font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+
+  #hint {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; color: #eaf4ff; background: rgba(9,16,34,.5);
+    padding: 8px 18px; border-radius: 30px; border: 1px solid rgba(255,255,255,.14);
+    white-space: nowrap;
+  }
+  #hint b { color: #ffe066; }
+
+  #toast {
+    position: absolute; top: 92px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    padding: 10px 22px; border-radius: 14px; font-size: 16px; font-weight: 800;
+    background: rgba(255, 45, 85, .88); box-shadow: 0 6px 18px rgba(0,0,0,.3);
+    opacity: 0; transition: opacity .18s, transform .18s; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #countdown {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 150px; font-weight: 900; color: #fff; pointer-events: none;
+    text-shadow: 0 10px 0 rgba(0,0,0,.28), 0 0 40px rgba(120, 220, 255, .65);
+  }
+
+  #hitflash {    position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 6;
+    background: radial-gradient(circle, rgba(255,0,60,0) 35%, rgba(255,0,60,.6) 100%);
+    transition: opacity .12s;
+  }
+  #dbg {
+    display: none; position: fixed; left: 12px; bottom: 60px; z-index: 40;
+    font: 12px/1.5 Consolas, monospace; color: #7dffa2; background: rgba(0,0,0,.72);
+    border: 1px solid rgba(125,255,162,.35); border-radius: 8px; padding: 8px 10px;
+    white-space: pre; pointer-events: none;
+  }
+  #dbg.on { display: block; }
+
+  /* ============ Overlay ============ */
+  #overlay {
+    position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    padding: 20px; background: radial-gradient(120% 80% at 50% 0%, rgba(12,30,66,.55), rgba(4,8,18,.86));
+    backdrop-filter: blur(3px); overflow: auto;
+  }
+  #overlay.hidden { display: none; }
+  .panel {
+    width: min(760px, 96vw); max-height: 94vh; overflow: auto;
+    background: linear-gradient(180deg, rgba(20,34,66,.96), rgba(10,18,38,.97));
+    border: 3px solid rgba(255,255,255,.16); border-radius: 26px;
+    padding: 26px 28px 24px; text-align: center; color: #fff;
+    box-shadow: 0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .kicker { font-size: 13px; letter-spacing: 5px; color: #8fd6ff; font-weight: 800; }
+  h1 {
+    font-size: clamp(34px, 6vw, 56px); font-weight: 900; letter-spacing: 2px; line-height: 1.15;
+    margin: 6px 0 4px; color: #ffd84d;
+    text-shadow: 0 4px 0 #b46b00, 0 8px 18px rgba(0,0,0,.45);
+    background: linear-gradient(180deg, #fff59d 10%, #ffc300 60%, #ff9500 100%);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 4px 0 rgba(120, 60, 0, .55));
+  }
+  .sub { color: #c9dcf5; font-size: 15px; margin-bottom: 14px; }
+  .roster { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 12px; }
+  .pcard {
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 14px; padding: 8px 10px;
+  }
+  .pcard.me { border-color: rgba(255,214,102,.75); background: rgba(255,214,102,.12); }
+  .pav {
+    width: 30px; height: 40px; flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px;
+    background: rgba(0,0,0,.25); border-radius: 8px; padding: 3px;
+  }
+  .pav i { display: block; border-radius: 3px; flex: 1; }
+  .pav i:nth-child(1) { flex: 2.1; }
+  .pav i:nth-child(2) { flex: 2; }
+  .pav i:nth-child(3) { flex: .9; }
+  .pinfo { min-width: 0; }
+  .pinfo b { font-size: 15px; display: block; }
+  .pinfo span { font-size: 11.5px; color: #a9c2e0; display: block; line-height: 1.35; }
+  ul.rules {
+    list-style: none; text-align: left; font-size: 13.5px; color: #d6e6fa;
+    background: rgba(0,0,0,.22); border-radius: 14px; padding: 12px 16px; margin: 8px 0 18px;
+  }
+  ul.rules li { padding: 3px 0 3px 22px; position: relative; line-height: 1.5; }
+  ul.rules li::before { content: "■"; position: absolute; left: 4px; top: 3px; color: #5fd97a; font-size: 10px; }
+  button {
+    font-family: inherit; font-size: 22px; font-weight: 900; letter-spacing: 2px;
+    padding: 14px 48px; border-radius: 16px; border: none; cursor: pointer; color: #06320f;
+    background: linear-gradient(180deg, #a6f56f, #42c94a);
+    box-shadow: 0 6px 0 #1e7a2c, 0 12px 26px rgba(0,0,0,.35);
+    transition: transform .07s ease, box-shadow .07s ease;
+  }
+  button:hover { filter: brightness(1.06); }
+  button:active { transform: translateY(5px); box-shadow: 0 1px 0 #1e7a2c, 0 6px 14px rgba(0,0,0,.3); }
+  .tip { margin-top: 10px; font-size: 12px; color: #8fa9c9; }
+  .place-big {
+    font-size: clamp(28px, 5vw, 44px); font-weight: 900; margin: 8px 0 12px; color: #ffd84d;
+    text-shadow: 0 4px 0 rgba(120,60,0,.5);
+  }
+  table.res { width: 100%; border-collapse: collapse; margin: 6px 0 18px; font-size: 15px; }
+  table.res th { font-size: 11px; letter-spacing: 2px; color: #8fa9c9; padding: 6px 8px; text-align: left; }
+  table.res td { padding: 8px; border-top: 1px solid rgba(255,255,255,.08); text-align: left; }
+  table.res tr.me td { background: rgba(255,214,102,.14); }
+  table.res td.pl { font-weight: 900; width: 42px; color: #ffd84d; }
+  table.res td.tm { text-align: right; font-variant-numeric: tabular-nums; color: #b9cfe8; }
+  .dot2 { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
+  .lost h1 { background: linear-gradient(180deg, #ff9d9d, #ff3b3b); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 rgba(90,0,0,.5)); }
+  .lost .reason {
+    display: inline-block; font-size: 18px; font-weight: 800; color: #ffd0d0;
+    background: rgba(255, 70, 90, .14); border: 1px solid rgba(255,90,110,.4);
+    padding: 10px 20px; border-radius: 12px; margin: 8px 0 10px;
+  }
+  /* ============ 小书包 & 捏脸面板 ============ */
+  #bagBtn {
+    position: fixed; right: 20px; bottom: 20px; z-index: 22;
+    display: flex; align-items: center; gap: 7px; padding: 9px 16px 9px 12px;
+    border: none; border-radius: 18px; cursor: pointer;
+    font-family: inherit; font-size: 14px; font-weight: 900; letter-spacing: 1px; color: #5b3800;
+    background: linear-gradient(180deg, #ffeb9e, #ffc93c);
+    box-shadow: 0 6px 0 #c98a00, 0 14px 26px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.7);
+    transition: transform .12s ease, box-shadow .12s ease;
+    animation: bagFloat 2.6s ease-in-out infinite;
+  }
+  #bagBtn:hover { transform: translateY(-2px) scale(1.04); filter: none; }
+  #bagBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c98a00; }
+  #bagBtn.hidden { display: none; }
+  #bagBtn svg { color: #7a4b00; flex: 0 0 auto; }
+  #bagBtn .bag-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+  #bagBtn .bag-txt small { font-size: 9px; font-weight: 700; opacity: .75; letter-spacing: 0; }
+  @keyframes bagFloat { 50% { transform: translateY(-6px); } }
+
+  #editor {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 25;
+    width: min(398px, 94vw); display: flex; flex-direction: column;
+    background: linear-gradient(180deg, rgba(19,32,62,.98), rgba(8,14,30,.99));
+    border-left: 3px solid rgba(255,255,255,.14);
+    box-shadow: -26px 0 60px rgba(0,0,0,.55);
+    color: #fff; transform: translateX(104%);
+    transition: transform .3s cubic-bezier(.2,.85,.25,1);
+  }
+  #editor.open { transform: translateX(0); }
+  .ed-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 18px 18px 12px; border-bottom: 1px solid rgba(255,255,255,.1);
+  }
+  .ed-title b { display: block; font-size: 19px; letter-spacing: 1px; color: #ffd84d; }
+  .ed-title span { font-size: 11.5px; color: #9db2cc; }
+  .ed-x {
+    width: 34px; height: 34px; flex: 0 0 auto; padding: 0; border-radius: 10px;
+    font-size: 15px; letter-spacing: 0; color: #dbe9ff;
+    background: rgba(255,255,255,.1); box-shadow: none;
+  }
+  .ed-x:hover { background: rgba(255,255,255,.18); filter: none; }
+  .ed-x:active { transform: none; box-shadow: none; }
+  .ed-body { flex: 1; overflow-y: auto; padding: 14px 18px 10px; }
+  .ed-sec { margin-bottom: 15px; }
+  .ed-sec h4 {
+    font-size: 11.5px; letter-spacing: 3px; font-weight: 800; color: #8fd6ff;
+    margin-bottom: 7px;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip {
+    padding: 7px 13px; border-radius: 10px; cursor: pointer;
+    font-family: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: 0; color: #dbe9ff;
+    background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.13);
+    box-shadow: none; transition: all .12s ease;
+  }
+  .chip:hover { background: rgba(255,255,255,.14); filter: none; }
+  .chip:active { transform: none; box-shadow: none; }
+  .chip.on {
+    color: #4a3200; border-color: #fff3b0;
+    background: linear-gradient(180deg, #fff0a3, #ffc93c);
+    box-shadow: 0 3px 0 #b07900;
+  }
+  .swatches { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+  .sw {
+    position: relative; aspect-ratio: 1/1; width: 100%; padding: 0; border-radius: 8px; cursor: pointer;
+    border: 2px solid rgba(255,255,255,.2); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2);
+    transition: transform .1s ease;
+  }
+  .sw:hover { transform: scale(1.09); filter: none; }
+  .sw:active { transform: scale(.96); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); }
+  .sw.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,216,77,.9), inset 0 -3px 0 rgba(0,0,0,.2); }
+  .sw-custom { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .sw-custom span {
+    font-size: 15px; font-weight: 900; color: #fff; pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6);
+  }
+  .sw-custom input {
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: none;
+  }
+  .ed-foot { padding: 12px 18px 18px; border-top: 1px solid rgba(255,255,255,.1); }
+  .ed-foot button { width: 100%; font-size: 18px; padding: 12px 0; letter-spacing: 2px; }
+  @media (max-width: 620px) {
+    #bagBtn { right: 12px; bottom: 12px; padding: 8px 13px 8px 10px; font-size: 12.5px; }
+    .swatches { grid-template-columns: repeat(7, 1fr); }
+  }
+  @media (max-width: 620px) {
+    .roster { grid-template-columns: 1fr; }
+    #ranks { min-width: 168px; padding: 8px; }
+    .rank-row { font-size: 12px; }
+    #hint { font-size: 11px; padding: 7px 12px; }
+    #timer { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="timer">3:00</div>
+  <div id="ranks">
+    <div class="title">实时排名</div>
+    <div id="rankList"></div>
+  </div>
+  <div id="hint"><b>WASD / ↑↓←→</b> 移动 · <b>空格</b> 跳跃 · <b>拖动鼠标</b> 转视角 · <b>R</b> 重来</div>
+  <div id="toast"></div>
+  <div id="countdown"></div>
+  <div id="dbg"></div>
+</div>
+<div id="hitflash"></div>
+<div id="overlay"><div class="panel" id="panel"></div></div>
+
+<button id="bagBtn" aria-label="打开小书包，捏脸换装">
+  <svg width="28" height="28" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4"
+       stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 14v-2.5a7 7 0 0 1 14 0V14" />
+    <path d="M12 12.5h24a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4v-22a4 4 0 0 1 4-4z" />
+    <path d="M8.6 23.5h30.8" />
+    <path d="M19.5 31.5h9" />
+  </svg>
+  <span class="bag-txt">小书包<small>捏脸 · 换装</small></span>
+</button>
+
+<aside id="editor">
+  <div class="ed-head">
+    <div class="ed-title"><b>捏脸 &amp; 换装</b><span>改完立刻显示在赛道上</span></div>
+    <button id="edClose" class="ed-x" aria-label="关闭">✕</button>
+  </div>
+  <div class="ed-body" id="edBody"></div>
+  <div class="ed-foot"><button id="edDone">完成</button></div>
+</aside>
+
+<script src="vendor/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ============================================================
+  // 基础常量
+  // ============================================================
+  const GRAVITY = 42;
+  const JUMP_V = 15.2;
+  const MOVE_SPEED = 9.2;
+  const RACE_TIME = 180;
+  const FINISH_Z = -179;
+  const TRACK_LEN = 182;
+
+  const clamp = THREE.MathUtils.clamp;
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  const canvas = document.getElementById('c');
+  const overlay = document.getElementById('overlay');
+  const panel = document.getElementById('panel');
+  const hudEl = document.getElementById('hud');
+  const timerEl = document.getElementById('timer');
+  const rankListEl = document.getElementById('rankList');
+  const toastEl = document.getElementById('toast');
+  const countdownEl = document.getElementById('countdown');
+  const hitflashEl = document.getElementById('hitflash');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xbfe9ff, 150, 340);
+  scene.background = makeSkyTexture();
+
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 900);
+  const camPos = new THREE.Vector3(0, 12, 20.5);
+  camera.position.copy(camPos);
+
+  // ============================================================
+  // 灯光
+  // ============================================================
+  scene.add(new THREE.HemisphereLight(0xcfeaff, 0xffe6b0, 0.62));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.72);
+  sun.position.set(35, 70, 30);
+  scene.add(sun);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.14));
+
+  // ============================================================
+  // 画布纹理工具
+  // ============================================================
+  function makeSkyTexture() {
+    const c = document.createElement('canvas');
+    c.width = 8; c.height = 256;
+    const g = c.getContext('2d');
+    const grd = g.createLinearGradient(0, 0, 0, 256);
+    grd.addColorStop(0, '#2b86da');
+    grd.addColorStop(0.42, '#79c4ff');
+    grd.addColorStop(0.78, '#c8eaff');
+    grd.addColorStop(1, '#e9f7ff');
+    g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  const studCache = new Map();
+  function studTexture(hex) {
+    if (studCache.has(hex)) return studCache.get(hex);
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const base = '#' + hex.toString(16).padStart(6, '0');
+    g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+    const grd = g.createLinearGradient(0, 0, 128, 128);
+    grd.addColorStop(0, 'rgba(255,255,255,.26)');
+    grd.addColorStop(1, 'rgba(0,0,0,.12)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 2; i++) {
+      for (let j = 0; j < 2; j++) {
+        const cx = 32 + i * 64, cy = 32 + j * 64;
+        g.beginPath(); g.arc(cx, cy + 3, 18, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(0,0,0,.16)'; g.fill();
+        g.beginPath(); g.arc(cx, cy, 17, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(255,255,255,.34)'; g.fill();
+        g.beginPath(); g.arc(cx - 2, cy - 2, 12, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(255,255,255,.22)'; g.fill();
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 4;
+    studCache.set(hex, t);
+    return t;
+  }
+
+  function shade(hex, f) {
+    const c = new THREE.Color(hex);
+    c.multiplyScalar(f);
+    return c.getHex();
+  }
+
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  }
+
+  function makeShadowTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grd = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grd.addColorStop(0, 'rgba(0,0,0,.5)');
+    grd.addColorStop(0.6, 'rgba(0,0,0,.28)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+  const shadowTex = makeShadowTexture();
+
+  // ============================================================
+  // 赛道数据
+  // ============================================================
+  const PAD_DEFS = [
+    { x: 0,    z: 0,      w: 20,  d: 18,  y: 0,    c: 0xffd166, start: true },
+    // —— 第一节：向上阶梯
+    { x: 0,    z: -14.2,  w: 7.2, d: 3.2, y: 0.42, c: 0x8ecae6 },
+    { x: 0,    z: -17.4,  w: 7.2, d: 3.2, y: 0.84, c: 0x9fd7ea },
+    { x: 0,    z: -20.6,  w: 7.2, d: 3.2, y: 1.26, c: 0x8ecae6 },
+    { x: 0,    z: -23.8,  w: 7.2, d: 3.2, y: 1.68, c: 0x9fd7ea },
+    { x: 0,    z: -29.8,  w: 8.4, d: 6.0, y: 2.10, c: 0xffb4a2 },
+    // —— 第二节：向下阶梯
+    { x: 0,    z: -34.3,  w: 6.6, d: 3.0, y: 1.68, c: 0xf7a08c },
+    { x: 0,    z: -37.3,  w: 6.6, d: 3.0, y: 1.26, c: 0xffb4a2 },
+    { x: 0,    z: -40.3,  w: 6.6, d: 3.0, y: 0.84, c: 0xf7a08c },
+    { x: 0,    z: -43.3,  w: 6.6, d: 3.0, y: 0.42, c: 0xffb4a2 },
+    { x: 0,    z: -48.6,  w: 7.6, d: 5.0, y: 0.42, c: 0x84c8a6 },
+    // —— 第三节：左右错落跳台
+    { x: 4.0,  z: -55.6,  w: 5.4, d: 5.4, y: 1.10, c: 0xbde0fe },
+    { x: -4.0, z: -62.6,  w: 5.4, d: 5.4, y: 1.80, c: 0xcdb4db },
+    { x: 0,    z: -70.6,  w: 9.5, d: 8.0, y: 2.40, c: 0xbde0fe, spin: 1.15, spinLen: 8.2 },
+    { x: 0,    z: -78.8,  w: 6.2, d: 6.2, y: 2.90, c: 0xffc8dd },
+    // —— 第四节：长阶梯向上
+    { x: 0,    z: -84.8,  w: 6.6, d: 3.0, y: 3.32, c: 0xcdb4db },
+    { x: 0,    z: -87.8,  w: 6.6, d: 3.0, y: 3.74, c: 0xdcc8e6 },
+    { x: 0,    z: -90.8,  w: 6.6, d: 3.0, y: 4.16, c: 0xcdb4db },
+    { x: 0,    z: -93.8,  w: 6.6, d: 3.0, y: 4.58, c: 0xdcc8e6 },
+    { x: 0,    z: -98.8,  w: 7.6, d: 4.6, y: 4.58, c: 0xcdb4db },
+    // —— 第五节：阶梯向下
+    { x: 0,    z: -104.0, w: 6.6, d: 3.0, y: 4.16, c: 0xbfa8d8 },
+    { x: 0,    z: -107.0, w: 6.6, d: 3.0, y: 3.74, c: 0xcdb4db },
+    { x: 0,    z: -110.0, w: 6.6, d: 3.0, y: 3.32, c: 0xbfa8d8 },
+    { x: 0,    z: -114.6, w: 7.0, d: 4.4, y: 3.32, c: 0x95d5b2 },
+    // —— 第六节：窄平衡木
+    { x: 0,    z: -121.4, w: 2.8, d: 7.6, y: 3.70, c: 0xffe066 },
+    { x: 0,    z: -130.4, w: 2.8, d: 7.6, y: 4.10, c: 0xffe066 },
+    // —— 第七节：旋转台 + 高低跳台
+    { x: 0,    z: -139.0, w: 8.6, d: 8.2, y: 4.10, c: 0xbde0fe, spin: 1.3, spinLen: 7.4 },
+    { x: -3.8, z: -146.6, w: 5.0, d: 5.0, y: 4.60, c: 0xe76f51 },
+    { x: 3.8,  z: -152.0, w: 5.0, d: 5.0, y: 3.90, c: 0xf4a261 },
+    { x: 0,    z: -157.6, w: 6.2, d: 5.6, y: 4.40, c: 0xffd166 },
+    { x: 0,    z: -164.6, w: 7.4, d: 5.2, y: 4.40, c: 0x90be6d },
+    { x: 0,    z: -179,   w: 20,  d: 14,  y: 4.40, c: 0x90be6d, finish: true }
+  ];
+
+  const pads = [];
+
+  function makePad(def, index) {
+    const pad = {
+      ...def,
+      index,
+      homeX: def.x,
+      top: def.y,
+      x: def.x,
+      z: def.z,
+      dx: 0,
+      spinAngle: Math.random() * Math.PI * 2
+    };
+    const h = 1.35;
+    const topTex = studTexture(def.c).clone();
+    topTex.needsUpdate = true;
+    topTex.repeat.set(Math.max(1, def.w / 4), Math.max(1, def.d / 4));
+    const topMat = new THREE.MeshLambertMaterial({ map: topTex });
+    const sideMat = new THREE.MeshLambertMaterial({ color: shade(def.c, 0.84) });
+    const botMat = new THREE.MeshLambertMaterial({ color: shade(def.c, 0.55) });
+    const mats = [sideMat, sideMat, topMat, botMat, sideMat, sideMat];
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(def.w, h, def.d), mats);
+    mesh.position.set(def.x, def.y - h / 2, def.z);
+    scene.add(mesh);
+
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(def.w * 0.9, 0.32, def.d * 0.9),
+      new THREE.MeshLambertMaterial({ color: shade(def.c, 0.62) })
+    );
+    trim.position.y = -h / 2 - 0.18;
+    mesh.add(trim);
+
+    // 顶面描边，让每块台阶更立体
+    const lipMat = new THREE.MeshLambertMaterial({ color: shade(def.c, 1.16) });
+    const lipY = h / 2 - 0.12;
+    for (const sz of [-1, 1]) {
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(def.w + 0.12, 0.24, 0.22), lipMat);
+      lip.position.set(0, lipY, sz * (def.d / 2));
+      mesh.add(lip);
+    }
+    for (const sx of [-1, 1]) {
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, def.d + 0.12), lipMat);
+      lip.position.set(sx * (def.w / 2), lipY, 0);
+      mesh.add(lip);
+    }
+
+    // 支撑柱：从台阶底部一路插到下面的粉色深渊
+    const pillarW = Math.max(1.1, Math.min(def.w, def.d) * 0.34);
+    const bottomY = -20;
+    const pillarTop = def.y - h;
+    const pillarH = pillarTop - bottomY;
+    if (pillarH > 1 && Math.min(def.w, def.d) < 12) {
+      const pillar = new THREE.Mesh(
+        new THREE.BoxGeometry(pillarW, pillarH, pillarW),
+        new THREE.MeshLambertMaterial({ color: shade(def.c, 0.42) })
+      );
+      pillar.position.set(def.x, bottomY + pillarH / 2, def.z);
+      scene.add(pillar);
+      pad.pillar = pillar;
+    }
+
+    pad.mesh = mesh;
+    pad.h = h;
+
+    if (def.spin) {
+      const len = def.spinLen || (def.w - 0.6);
+      const barGroup = new THREE.Group();
+      barGroup.position.set(0, h / 2 + 0.72, 0);
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(len, 0.4, 0.62),
+        new THREE.MeshLambertMaterial({ color: 0xff4d4d })
+      );
+      barGroup.add(bar);
+      const capMat = new THREE.MeshLambertMaterial({ color: 0xffe066 });
+      for (const sx of [-1, 1]) {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), capMat);
+        cap.position.x = sx * len / 2;
+        barGroup.add(cap);
+      }
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 1.0, 10),
+        new THREE.MeshLambertMaterial({ color: 0x4a5568 })
+      );
+      pole.position.y = -0.2;
+      barGroup.add(pole);
+      mesh.add(barGroup);
+      pad.bar = barGroup;
+      pad.spinLen = len;
+    }
+    return pad;
+  }
+
+  PAD_DEFS.forEach((d, i) => pads.push(makePad(d, i)));
+
+  // 装饰：拱门、小旗、起点线
+  (function buildCourseDecor() {
+    function arch(z, y, w, color) {
+      const g = new THREE.Group();
+      const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      const span = w / 2 + 0.9;
+      for (const sx of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6.4, 0.7), postMat);
+        post.position.set(sx * span, 3.2, 0);
+        g.add(post);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 1.3), new THREE.MeshLambertMaterial({ color }));
+        foot.position.set(sx * span, 0.25, 0);
+        g.add(foot);
+      }
+      const top = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 0.7, 0.8, 0.8), new THREE.MeshLambertMaterial({ color }));
+      top.position.y = 6.6;
+      g.add(top);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.2, 1.6), new THREE.MeshLambertMaterial({ color: 0xff4d6d }));
+      flag.position.set(0, 7.1, 0.95);
+      g.add(flag);
+      g.position.set(0, y, z);
+      scene.add(g);
+    }
+    arch(-29.8, 2.1, 8.4, 0xff9f43);
+    arch(-78.8, 2.9, 6.2, 0xff6b9d);
+    arch(-157.6, 4.4, 6.2, 0x4dabf7);
+
+    for (const idx of [10, 14, 19, 26, 30]) {
+      const p = pads[idx];
+      if (!p) continue;
+      const grp = new THREE.Group();
+      const pole = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 3.2, 0.14),
+        new THREE.MeshLambertMaterial({ color: 0xf4f7ff })
+      );
+      pole.position.y = 1.6;
+      grp.add(pole);
+      const cloth = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.9, 1.3),
+        new THREE.MeshLambertMaterial({ color: shade(p.c, 0.55) })
+      );
+      cloth.position.set(0, 2.7, 0.66);
+      grp.add(cloth);
+      grp.position.set(p.x + p.w / 2 - 0.9, p.top, p.z + p.d / 2 - 0.9);
+      scene.add(grp);
+    }
+
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 32;
+    const g2 = c.getContext('2d');
+    for (let i = 0; i < 16; i++) {
+      g2.fillStyle = i % 2 ? '#111726' : '#ffffff';
+      g2.fillRect(i * 16, 0, 16, 32);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.set(10, 1);
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(19.4, 1.8), new THREE.MeshLambertMaterial({ map: tex }));
+    line.rotation.x = -Math.PI / 2;
+    line.position.set(0, 0.032, -7.2);
+    scene.add(line);
+  })();
+
+  // 终点门 + 棋盘格
+  (function buildFinishGate() {
+    const gz = -173.2;
+    const baseY = 4.4;
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    for (const px of [-9.6, 9.6]) {
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 0.8), poleMat);
+      pole.position.set(px, baseY + 4.5, gz);
+      scene.add(pole);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), new THREE.MeshLambertMaterial({ color: 0xff4d6d }));
+      cap.position.set(px, baseY + 9.1, gz);
+      scene.add(cap);
+    }
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 200;
+    const g = c.getContext('2d');
+    g.fillStyle = '#101426'; g.fillRect(0, 0, 1024, 200);
+    for (let i = 0; i < 32; i++) {
+      for (let j = 0; j < 2; j++) {
+        g.fillStyle = (i + j) % 2 === 0 ? '#ffffff' : '#1b2136';
+        g.fillRect(i * 32, j * 32, 32, 32);
+      }
+    }
+    g.fillStyle = '#ffd84d';
+    g.font = '900 78px "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('FINISH  终点', 512, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    const banner = new THREE.Mesh(
+      new THREE.BoxGeometry(19.6, 3.2, 0.5),
+      new THREE.MeshLambertMaterial({ map: tex })
+    );
+    banner.position.set(0, baseY + 7.1, gz);
+    scene.add(banner);
+
+    // 终点平台上的棋盘条
+    const c2 = document.createElement('canvas');
+    c2.width = 256; c2.height = 64;
+    const g2 = c2.getContext('2d');
+    for (let i = 0; i < 16; i++) {
+      g2.fillStyle = i % 2 ? '#111726' : '#ffffff';
+      g2.fillRect(i * 16, 0, 16, 32);
+      g2.fillStyle = i % 2 ? '#ffffff' : '#111726';
+      g2.fillRect(i * 16, 32, 16, 32);
+    }
+    const tex2 = new THREE.CanvasTexture(c2);
+    tex2.encoding = THREE.sRGBEncoding;
+    tex2.wrapS = THREE.RepeatWrapping;
+    tex2.repeat.set(6, 2);
+    const strip = new THREE.Mesh(
+      new THREE.PlaneGeometry(19, 3),
+      new THREE.MeshLambertMaterial({ map: tex2 })
+    );
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(0, baseY + 0.03, -175.5);
+    scene.add(strip);
+  })();
+
+  // 霓虹海 / 深渊
+  (function buildVoid() {
+    const sea = new THREE.Mesh(
+      new THREE.PlaneGeometry(1400, 1400),
+      new THREE.MeshBasicMaterial({ color: 0xff2f87 })
+    );
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -22;
+    scene.add(sea);
+
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1400, 1400),
+      new THREE.MeshBasicMaterial({ color: 0xff8ac0, transparent: true, opacity: 0.35 })
+    );
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.y = -21.5;
+    scene.add(glow);
+  })();
+
+  // 云和装饰方块
+  const clouds = [];
+  (function buildDecor() {
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    for (let i = 0; i < 16; i++) {
+      const g = new THREE.Group();
+      const n = 2 + ((i * 7) % 2);
+      for (let j = 0; j < n; j++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(rand(5, 11), rand(2.5, 4), rand(5, 9)), cloudMat);
+        b.position.set(rand(-6, 6), rand(-1, 1.4), rand(-4, 4));
+        g.add(b);
+      }
+      g.position.set(rand(-110, 110), rand(30, 52), rand(-230, 30));
+      scene.add(g);
+      clouds.push({ g, sp: rand(0.25, 0.7) });
+    }
+    const decoColors = [0xffd166, 0x8ecae6, 0xffb4a2, 0xcdb4db, 0x95d5b2, 0xf4a261];
+    for (let i = 0; i < 26; i++) {
+      const s = rand(2, 6);
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(s, s, s),
+        new THREE.MeshLambertMaterial({ color: decoColors[i % decoColors.length] })
+      );
+      const side = Math.random() < 0.5 ? -1 : 1;
+      b.position.set(side * rand(20, 62), rand(-6, 18), rand(-210, 20));
+      b.rotation.y = rand(0, Math.PI);
+      scene.add(b);
+    }
+
+    // 远处的浮空岛，让赛道两侧更有层次
+    for (let i = 0; i < 6; i++) {
+      const col = decoColors[i % decoColors.length];
+      const side = i % 2 === 0 ? -1 : 1;
+      const w = rand(11, 20), d = rand(11, 18);
+      const isle = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 3.2, d),
+        new THREE.MeshLambertMaterial({ color: shade(col, 0.82) })
+      );
+      const ix = side * rand(42, 82);
+      const iz = rand(-205, 10);
+      const iy = rand(-8, 14);
+      isle.position.set(ix, iy, iz);
+      scene.add(isle);
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(w - 0.6, 0.5, d - 0.6),
+        new THREE.MeshLambertMaterial({ color: col })
+      );
+      cap.position.set(ix, iy + 1.8, iz);
+      scene.add(cap);
+      // 岛上的小方块房子
+      const hut = new THREE.Mesh(
+        new THREE.BoxGeometry(rand(3, 5), rand(2.5, 4), rand(3, 5)),
+        new THREE.MeshLambertMaterial({ color: 0xffffff })
+      );
+      hut.position.set(ix + rand(-4, 4), iy + 2.6, iz + rand(-4, 4));
+      scene.add(hut);
+    }
+  })();
+
+  // ============================================================
+  // 角色
+  // ============================================================
+  const SKIN = 0xf1c8a3;
+
+  const CHAR_DEFS = {
+    you: {
+      name: '你', label: '#2f6fdb', isPlayer: true, headH: 6.8,
+      palette: { shirt: 0x2f6fdb, arms: 0x2f6fdb, pants: 0x2fa84f, shoes: 0xe63946, longPants: true },
+      hair: 'short', hairColor: 0x2b2118, scale: 1,
+      desc: '蓝上衣 / 绿裤子 / 红鞋子'
+    },
+    pink: {
+      name: '小粉', label: '#ff7fbf', headH: 6.8,
+      palette: { shirt: 0xff7fbf, arms: 'skin', pants: 0x3f8cff, shoes: 0x3f8cff, longPants: false },
+      hair: 'curlyLong', hairColor: 0xf2c14e, scale: 1, skirt: false,
+      desc: '18岁 · 粉背心蓝短裤 · 动不动尖叫，动作灵敏'
+    },
+    quiet: {
+      name: '阿默', label: '#6b7a99', headH: 6.8,
+      palette: { shirt: 0x59678a, arms: 0x59678a, pants: 0x2f5fbf, shoes: 0x232323, longPants: true },
+      hair: 'short', hairColor: 0x1c1c1c, scale: 1, glasses: true,
+      desc: '21岁 · 青春期内向，黑框眼镜，不爱说话'
+    },
+    fancy: {
+      name: '小雅', label: '#ffd23f', headH: 6.8,
+      palette: { shirt: 0xffd23f, arms: 0xffd23f, pants: 0x1b1b22, shoes: 0x3fbf6a, longPants: false },
+      hair: 'bob', hairColor: 0x8b5a2b, scale: 1, skirt: true,
+      desc: '很装 · 黄上衣黑裙子绿鞋 · 爱停下来摆姿势'
+    },
+    baby: {
+      name: '豆丁', label: '#58a6ff', headH: 4.2,
+      palette: { shirt: 0x2f6fdb, arms: 0x2f6fdb, pants: 0x1b1b22, shoes: 0x1b1b22, longPants: true },
+      hair: 'short', hairColor: 0x1c1c1c, scale: 0.62, headScale: 1.2,
+      desc: '3岁 · 蓝上衣黑裤子 · 淘气包，口水会让你滑倒'
+    }
+  };
+
+  const ROSTER = [
+    { key: 'you', ...CHAR_DEFS.you, top: '#2f6fdb', bot: '#2fa84f', shoe: '#e63946' },
+    { key: 'pink', ...CHAR_DEFS.pink, top: '#ff7fbf', bot: '#3f8cff', shoe: '#3f8cff' },
+    { key: 'quiet', ...CHAR_DEFS.quiet, top: '#59678a', bot: '#2f5fbf', shoe: '#232323' },
+    { key: 'fancy', ...CHAR_DEFS.fancy, top: '#ffd23f', bot: '#1b1b22', shoe: '#3fbf6a' },
+    { key: 'baby', ...CHAR_DEFS.baby, top: '#2f6fdb', bot: '#1b1b22', shoe: '#1b1b22' }
+  ];
+
+  // ============================================================
+  // 我的角色外观（小书包捏脸）
+  // ============================================================
+  const HAIR_OPTIONS = {
+    male: [
+      { id: 'spiky', name: '刺刺头发' },
+      { id: 'straight', name: '直头发' },
+      { id: 'buzz', name: '剪头发' }
+    ],
+    female: [
+      { id: 'shortF', name: '短头发' },
+      { id: 'long', name: '长头发' },
+      { id: 'shortCurly', name: '短卷头发' },
+      { id: 'curlyLong', name: '长卷头发' }
+    ]
+  };
+
+  const FACE_OPTIONS = [
+    { id: 'square', name: '方脸' },
+    { id: 'v', name: 'V 脸' },
+    { id: 'round', name: '圆脸' }
+  ];
+
+  const HAIR_COLORS = [0x1c1c1c, 0x3a2a1e, 0x6b4326, 0x8b5a2b, 0xb9814a, 0xd9a066, 0xf2c14e, 0xe8dfc8, 0xf2f2f2,
+    0xc0392b, 0xff7fbf, 0x8e6bd8, 0x3f8cff, 0x3fbf6a, 0x9aa3ad, 0xff8c42, 0x22c7d6];
+  const CLOTH_COLORS = [0x2f6fdb, 0x64b5f6, 0x22c7d6, 0x2fa84f, 0x64d8a0, 0xb8e986, 0xffd23f, 0xff8c42,
+    0xe63946, 0xff7fbf, 0xffd1e8, 0x8e6bd8, 0x8b5a2b, 0x7d8794, 0x20232a, 0xf2f2f2, 0xffffff];
+  const SKIN_COLORS = [0xffe3c4, 0xf8d3b0, 0xf1c8a3, 0xe0ac85, 0xc98e65, 0xa8704c, 0x8a5636, 0x6b3f26];
+
+  const LOOK_KEY = 'npc_look_v1';
+  const LOOK = {
+    gender: 'male',
+    face: 'square',
+    hair: 'straight',
+    hairColor: 0x1c1c1c,
+    shirt: 0x2f6fdb,
+    pants: 0x2fa84f,
+    skin: 0xf1c8a3
+  };
+  try {
+    const savedLook = JSON.parse(localStorage.getItem(LOOK_KEY) || 'null');
+    if (savedLook && typeof savedLook === 'object') Object.assign(LOOK, savedLook);
+  } catch (e) { /* 忽略损坏的存档 */ }
+  if (!HAIR_OPTIONS[LOOK.gender]) LOOK.gender = 'male';
+  if (!HAIR_OPTIONS[LOOK.gender].some(h => h.id === LOOK.hair)) LOOK.hair = HAIR_OPTIONS[LOOK.gender][0].id;
+
+  function saveLook() {
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify(LOOK)); } catch (e) { /* 无痕模式忽略 */ }
+  }
+
+  function playerCfg() {
+    return {
+      name: '你', label: '#2f6fdb', isPlayer: true, headH: 6.8,
+      palette: { shirt: LOOK.shirt, arms: LOOK.shirt, pants: LOOK.pants, shoes: 0xe63946, longPants: true },
+      hair: LOOK.hair, hairColor: LOOK.hairColor, face: LOOK.face, skin: LOOK.skin, scale: 1
+    };
+  }
+
+  const labelSprites = [];
+  const shadows = [];
+
+  // 脸型：方脸 / V脸 / 圆脸
+  const FACE_FRONT = {
+    square: { eye: 0.674, mouth: 0.674 },
+    v: { eye: 0.608, mouth: 0.565 },
+    round: { eye: 0.694, mouth: 0.662 }
+  };
+
+  function makeHeadGeometry(face) {
+    if (face === 'v') {
+      const g = new THREE.BoxGeometry(1.34, 1.34, 1.3, 1, 3, 1);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        const t = (y + 0.67) / 1.34;
+        const kx = 0.58 + 0.42 * t;
+        const kz = 0.82 + 0.18 * t;
+        pos.setX(i, pos.getX(i) * kx);
+        pos.setZ(i, pos.getZ(i) * kz);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    if (face === 'round') {
+      const g = new THREE.BoxGeometry(1.34, 1.34, 1.34, 3, 3, 3);
+      const pos = g.attributes.position;
+      const v = new THREE.Vector3();
+      const n = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        n.copy(v).normalize().multiplyScalar(0.74);
+        v.lerp(n, 0.5);
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    return new THREE.BoxGeometry(1.36, 1.32, 1.3);
+  }
+
+  // 发型：女 短/长/短卷/长卷，男 刺刺/直/剪，以及小雅的小丸子头 bob
+  function buildHair(head, type, mat) {
+    const add = (w, h, d, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      head.add(m);
+      return m;
+    };
+
+    if (type === 'curlyLong') {
+      add(1.46, 0.52, 1.46, 0, 0.56, 0);
+      add(1.36, 0.3, 0.22, 0, 0.34, 0.61);
+      add(1.46, 2.0, 0.46, 0, -0.42, -0.68);
+      const ballGeo = new THREE.SphereGeometry(0.32, 10, 8);
+      const spots = [
+        [-0.79, -0.06, 0.08], [-0.84, -0.72, 0.0], [-0.66, -1.24, -0.18],
+        [0.79, -0.06, 0.08], [0.84, -0.72, 0.0], [0.66, -1.24, -0.18],
+        [-0.5, -1.38, -0.45], [0.5, -1.38, -0.45], [0, -1.52, -0.5],
+        [-0.88, 0.36, -0.36], [0.88, 0.36, -0.36], [-0.52, -1.0, -0.55], [0.52, -1.0, -0.55]
+      ];
+      for (const s of spots) {
+        const b = new THREE.Mesh(ballGeo, mat);
+        b.position.set(s[0], s[1], s[2]);
+        head.add(b);
+      }
+      return;
+    }
+
+    if (type === 'bob') {
+      add(1.42, 0.46, 1.42, 0, 0.58, 0);
+      add(1.44, 1.5, 0.34, 0, -0.32, -0.62);
+      for (const sx of [-1, 1]) {
+        add(0.2, 1.05, 0.95, sx * 0.67, -0.28, -0.05);
+        add(0.36, 0.3, 0.5, sx * 0.55, -0.52, 0.47);
+      }
+      add(1.3, 0.18, 0.3, 0, 0.4, 0.6);
+      return;
+    }
+
+    if (type === 'long') {
+      // 长直发
+      add(1.46, 0.5, 1.46, 0, 0.56, 0);
+      add(1.4, 0.26, 0.28, 0, 0.36, 0.6);
+      add(1.52, 2.5, 0.5, 0, -0.62, -0.62);
+      for (const sx of [-1, 1]) {
+        add(0.28, 2.1, 1.05, sx * 0.68, -0.42, -0.02);
+        add(0.28, 0.5, 0.55, sx * 0.66, 0.2, 0.5);
+      }
+      return;
+    }
+
+    if (type === 'shortCurly') {
+      add(1.44, 0.44, 1.44, 0, 0.57, 0);
+      const ballGeo = new THREE.SphereGeometry(0.3, 10, 8);
+      const spots = [
+        [-0.52, 0.62, 0.42], [0.52, 0.62, 0.42], [0, 0.68, 0.5],
+        [-0.74, 0.28, 0.5], [0.74, 0.28, 0.5], [-0.78, 0.3, -0.2], [0.78, 0.3, -0.2],
+        [-0.6, -0.1, -0.5], [0.6, -0.1, -0.5], [0, 0.05, -0.72], [-0.8, -0.15, 0.15], [0.8, -0.15, 0.15]
+      ];
+      for (const s of spots) {
+        const b = new THREE.Mesh(ballGeo, mat);
+        b.position.set(s[0], s[1], s[2]);
+        head.add(b);
+      }
+      return;
+    }
+
+    if (type === 'spiky') {
+      add(1.38, 0.4, 1.38, 0, 0.56, 0);
+      add(1.3, 0.16, 0.24, 0, 0.42, 0.6);
+      const cone = new THREE.ConeGeometry(0.2, 0.56, 4);
+      const spikes = [
+        [0, 0.95, 0.0, 0, 0], [-0.42, 0.86, 0.1, 0, -0.5], [0.42, 0.86, 0.1, 0, 0.5],
+        [-0.34, 0.85, -0.42, -0.45, 0], [0.34, 0.85, -0.42, 0.45, 0], [0, 0.9, 0.5, 0.45, 0],
+        [-0.6, 0.6, 0.45, 0, -0.9], [0.6, 0.6, 0.45, 0, 0.9]
+      ];
+      for (const s of spikes) {
+        const c = new THREE.Mesh(cone, mat);
+        c.position.set(s[0], s[1], s[2]);
+        c.rotation.z = s[3];
+        c.rotation.x = s[4];
+        head.add(c);
+      }
+      return;
+    }
+
+    if (type === 'buzz') {
+      add(1.4, 0.24, 1.4, 0, 0.64, 0);
+      add(1.3, 0.1, 0.2, 0, 0.55, 0.62);
+      for (const sx of [-1, 1]) add(0.14, 0.34, 0.46, sx * 0.66, 0.36, 0.2);
+      return;
+    }
+
+    if (type === 'shortF') {
+      // 女生短发：贴合头型的齐耳短发
+      add(1.46, 0.46, 1.46, 0, 0.58, 0);
+      add(1.36, 0.24, 0.28, 0, 0.4, 0.6);
+      add(1.44, 1.05, 0.34, 0, -0.06, -0.64);
+      for (const sx of [-1, 1]) add(0.26, 0.9, 0.98, sx * 0.68, 0.05, -0.05);
+      return;
+    }
+
+    // 男生直头发（默认）
+    add(1.38, 0.4, 1.38, 0, 0.58, 0);
+    add(1.3, 0.18, 0.26, 0, 0.42, 0.6);
+  }
+
+  function makeCharacter(cfg, name) {
+    const group = new THREE.Group();
+    const P = cfg.palette;
+    const skinMat = new THREE.MeshLambertMaterial({ color: cfg.skin || SKIN });
+    const shirtMat = new THREE.MeshLambertMaterial({ color: P.shirt });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: P.pants });
+    const shoeMat = new THREE.MeshLambertMaterial({ color: P.shoes });
+    const armMat = P.arms === 'skin' ? skinMat : new THREE.MeshLambertMaterial({ color: P.arms });
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x20232a });
+
+    // 身体
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, 1.05), shirtMat);
+    torso.position.y = 3.2;
+    group.add(torso);
+
+    // 头
+    const head = new THREE.Group();
+    head.position.y = 4.88;
+    head.scale.setScalar(cfg.headScale || 1);
+    group.add(head);
+    head.add(new THREE.Mesh(makeHeadGeometry(cfg.face || 'square'), skinMat));
+    const frontZ = FACE_FRONT[cfg.face || 'square'] || FACE_FRONT.square;
+
+    const eyeWhite = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    for (const sx of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.33, 0.05), eyeWhite);
+      w.position.set(sx * 0.29, 0.1, frontZ.eye);
+      head.add(w);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.05), darkMat);
+      b.position.set(sx * 0.24, 0.09, frontZ.eye + 0.022);
+      head.add(b);
+    }
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.05), darkMat);
+    mouth.position.set(0, -0.33, frontZ.mouth);
+    head.add(mouth);
+
+    // 头发
+    const hairMat = new THREE.MeshLambertMaterial({ color: cfg.hairColor });
+    buildHair(head, cfg.hair, hairMat);
+
+    // 眼镜
+    if (cfg.glasses) {
+      const frameMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+      for (const sx of [-1, 1]) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.44, 0.06), frameMat);
+        f.position.set(sx * 0.31, 0.1, 0.69);
+        head.add(f);
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.3, 0.02), new THREE.MeshLambertMaterial({ color: 0xdff1ff }));
+        lens.position.set(sx * 0.31, 0.1, 0.725);
+        head.add(lens);
+        const temple = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.5), frameMat);
+        temple.position.set(sx * 0.64, 0.18, 0.42);
+        head.add(temple);
+      }
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.06), frameMat);
+      bridge.position.set(0, 0.14, 0.69);
+      head.add(bridge);
+    }
+
+    // 手臂
+    function makeArm(sx) {
+      const g = new THREE.Group();
+      g.position.set(sx * 1.32, 4.12, 0);
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), armMat);
+      sleeve.position.y = -0.31;
+      g.add(sleeve);
+      const fore = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.1, 0.52), skinMat);
+      fore.position.y = -1.1;
+      g.add(fore);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.55), skinMat);
+      hand.position.y = -1.72;
+      g.add(hand);
+      group.add(g);
+      return g;
+    }
+    const armL = makeArm(-1);
+    const armR = makeArm(1);
+
+    // 腿
+    function makeLeg(sx) {
+      const g = new THREE.Group();
+      g.position.set(sx * 0.5, 2.2, 0);
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.92, 0.95), pantsMat);
+      thigh.position.y = -0.46;
+      g.add(thigh);
+      const shin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.78, 1.02, 0.86),
+        P.longPants ? pantsMat : skinMat
+      );
+      shin.position.y = -1.36;
+      g.add(shin);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.34, 1.24), shoeMat);
+      shoe.position.set(0, -1.97, 0.14);
+      g.add(shoe);
+      group.add(g);
+      return g;
+    }
+    const legL = makeLeg(-1);
+    const legR = makeLeg(1);
+
+    // 裙子
+    if (cfg.skirt) {
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.16, 1.5, 0.95, 14, 1, true),
+        new THREE.MeshLambertMaterial({ color: 0x17171d, side: THREE.DoubleSide })
+      );
+      skirt.position.y = 1.98;
+      group.add(skirt);
+    }
+
+    if (cfg.scale !== 1) group.scale.setScalar(cfg.scale);
+
+    scene.add(group);
+
+    // 影子
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 2.4),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.85 })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    scene.add(shadow);
+
+    // 名牌
+    const label = makeLabel(cfg.name, cfg.label);
+    scene.add(label);
+
+    return {
+      group, head, torso, armL, armR, legL, legR,
+      label, shadow, cfg,
+      walkPhase: Math.random() * 10,
+      air: false,
+      scale: cfg.scale || 1,
+      headH: cfg.headH * (cfg.scale || 1)
+    };
+  }
+
+  function makeLabel(text, color) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.font = '900 62px "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const w = Math.min(500, g.measureText(text).width + 76);
+    roundRect(g, (512 - w) / 2, 18, w, 92, 26);
+    g.fillStyle = 'rgba(10,16,30,.72)'; g.fill();
+    g.lineWidth = 6; g.strokeStyle = color; g.stroke();
+    g.fillStyle = '#fff';
+    g.fillText(text, 256, 68);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    sp.scale.set(3.1, 0.78, 1);
+    return sp;
+  }
+
+  function updateCharAnim(char, dt, speed, moving, airborne, dead, tripT) {
+    const sp = Math.min(speed / MOVE_SPEED, 1.35);
+    char.walkPhase += dt * (moving ? (6 + sp * 7) : 2.2);
+    const swing = moving ? (0.55 + sp * 0.55) : 0.05;
+    const s = Math.sin(char.walkPhase);
+    if (dead) {
+      char.armL.rotation.x = lerp(char.armL.rotation.x, -1.1, Math.min(1, dt * 10));
+      char.armR.rotation.x = lerp(char.armR.rotation.x, -1.1, Math.min(1, dt * 10));
+      char.legL.rotation.x = lerp(char.legL.rotation.x, 0.2, Math.min(1, dt * 10));
+      char.legR.rotation.x = lerp(char.legR.rotation.x, -0.25, Math.min(1, dt * 10));
+      return;
+    }
+    if (airborne) {
+      char.legL.rotation.x = lerp(char.legL.rotation.x, 0.55, Math.min(1, dt * 14));
+      char.legR.rotation.x = lerp(char.legR.rotation.x, -0.35, Math.min(1, dt * 14));
+      char.armL.rotation.x = lerp(char.armL.rotation.x, -2.2, Math.min(1, dt * 14));
+      char.armR.rotation.x = lerp(char.armR.rotation.x, -2.2, Math.min(1, dt * 14));
+    } else {
+      char.legL.rotation.x = s * swing;
+      char.legR.rotation.x = -s * swing;
+      char.armL.rotation.x = -s * swing * 0.9;
+      char.armR.rotation.x = s * swing * 0.9;
+    }
+    char.armL.rotation.z = lerp(char.armL.rotation.z, 0, Math.min(1, dt * 8));
+    char.armR.rotation.z = lerp(char.armR.rotation.z, 0, Math.min(1, dt * 8));
+    char.legL.rotation.z = 0;
+    char.legR.rotation.z = 0;
+  }
+
+  function setPose(char, type) {
+    // 小雅摆姿势
+    const t = performance.now() / 1000;
+    if (type === 'pose') {
+      char.armL.rotation.z = -2.0 + Math.sin(t * 3) * 0.15;
+      char.armR.rotation.z = 2.0 - Math.sin(t * 3 + 1) * 0.15;
+      char.armL.rotation.x = 0;
+      char.armR.rotation.x = 0;
+    } else if (type === 'shy') {
+      char.armL.rotation.z = 0.12;
+      char.armR.rotation.z = -0.12;
+      char.head.rotation.x = 0.28;
+    } else {
+      char.head.rotation.x = 0;
+    }
+  }
+
+  // ============================================================
+  // 创建 5 位选手
+  // ============================================================
+  const playerChar = makeCharacter(playerCfg(), 'you');
+  playerChar.group.position.set(0, 0, 4);
+  playerChar.group.rotation.y = Math.PI;
+  shadows.push(playerChar.shadow);
+  labelSprites.push(playerChar.label);
+
+  const PLAYER = {
+    char: playerChar,
+    pos: playerChar.group.position,
+    vel: new THREE.Vector3(),
+    name: '你',
+    color: 0x2f6fdb,
+    isPlayer: true,
+    finished: false,
+    finishPlace: 0,
+    finishTime: 0,
+    onGround: true,
+    coyote: 0,
+    jumpBuf: 0,
+    moving: 0,
+    standingPad: null,
+    tripT: 0,
+    stumbleT: 0,
+    progress: 0
+  };
+
+  const AI_DEFS = [
+    {
+      key: 'pink', name: '小粉', color: 0xff7fbf, speed: 7.05, spawn: { x: -6, z: 2 },
+      screams: true, shoves: true, shoveLine: '让开啦！！', waitMin: 0.05, waitMax: 0.25, headH: 7.9
+    },
+    {
+      key: 'quiet', name: '阿默', color: 0x6b7a99, speed: 6.25, spawn: { x: -2, z: 7 },
+      screams: false, shoves: false, waitMin: 0.35, waitMax: 0.9, headH: 7.9
+    },
+    {
+      key: 'fancy', name: '小雅', color: 0xffd23f, speed: 6.7, spawn: { x: 3, z: 6 },
+      screams: false, shoves: true, shoveLine: '别碰我的发型！', waitMin: 0.1, waitMax: 0.5, poses: true, headH: 7.9
+    },
+    {
+      key: 'baby', name: '豆丁', color: 0x58a6ff, speed: 5.6, spawn: { x: 6.5, z: 1 },
+      screams: false, shoves: false, spits: true, waitMin: 0.15, waitMax: 0.5, headH: 4.9
+    }
+  ];
+
+  const ais = AI_DEFS.map(def => {
+    const cfg = CHAR_DEFS[def.key];
+    const char = makeCharacter(cfg, def.key);
+    char.group.position.set(def.spawn.x, 0, def.spawn.z);
+    char.group.rotation.y = Math.PI;
+    shadows.push(char.shadow);
+    labelSprites.push(char.label);
+    const racer = {
+      char,
+      pos: char.group.position,
+      name: def.name,
+      color: def.color,
+      isPlayer: false,
+      finished: false,
+      finishPlace: 0,
+      finishTime: 0,
+      progress: 0
+    };
+    return {
+      def, racer, char,
+      pos: char.group.position,
+      idx: 1,
+      mode: 'wait',
+      waitT: rand(0.2, 1.0),
+      from: new THREE.Vector3().copy(char.group.position),
+      t: 0, dur: 1, hopH: 1.2,
+      shoveCd: rand(1, 2.5),
+      spitCd: rand(2, 4),
+      screamT: rand(2, 4.5),
+      stumbleT: 0,
+      speedMul: 1,
+      poseT: 0,
+      scale: cfg.scale || 1
+    };
+  });
+
+  const racers = [PLAYER, ...ais.map(a => a.racer)];
+
+  // ============================================================
+  // 小书包：捏脸 & 换装
+  // ============================================================
+  const bagBtn = document.getElementById('bagBtn');
+  const editorEl = document.getElementById('editor');
+  const edBody = document.getElementById('edBody');
+  let editorOpen = false;
+
+  function disposeCharParts(ch) {
+    scene.remove(ch.shadow);
+    ch.shadow.material.dispose();
+    scene.remove(ch.label);
+    if (ch.label.material.map) ch.label.material.map.dispose();
+    ch.label.material.dispose();
+  }
+
+  function disposeCharGroup(root) {
+    root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (m.map) m.map.dispose();
+          m.dispose();
+        }
+      }
+    });
+  }
+
+  function applyPlayerLook() {
+    const old = PLAYER.char;
+    const px = old.group.position.x, py = old.group.position.y, pz = old.group.position.z;
+    const ry = old.group.rotation.y;
+    scene.remove(old.group);
+    disposeCharParts(old);
+    disposeCharGroup(old.group);
+
+    const ch = makeCharacter(playerCfg(), 'you');
+    ch.group.position.set(px, py, pz);
+    ch.group.rotation.y = ry;
+    PLAYER.char = ch;
+    PLAYER.pos = ch.group.position;
+    shadows[0] = ch.shadow;
+    labelSprites[0] = ch.label;
+  }
+
+  function swatchSection(title, key, colors) {
+    const cur = LOOK[key];
+    const isCustom = colors.indexOf(cur) === -1;
+    return `<section class="ed-sec">
+      <h4>${title}</h4>
+      <div class="swatches">
+        ${colors.map(c => `<button class="sw${cur === c ? ' on' : ''}" data-k="${key}" data-v="${c}"
+          style="background:${hexColor(c)};" aria-label="${title} ${hexColor(c)}"></button>`).join('')}
+        <label class="sw sw-custom${isCustom ? ' on' : ''}" style="background:${hexColor(cur)};" title="自定义颜色">
+          <input type="color" data-custom="${key}" value="${hexColor(cur)}">
+          <span>+</span>
+        </label>
+      </div>
+    </section>`;
+  }
+
+  function buildEditor() {
+    const hairList = HAIR_OPTIONS[LOOK.gender];
+    if (!hairList.some(h => h.id === LOOK.hair)) LOOK.hair = hairList[0].id;
+    edBody.innerHTML = `
+      <section class="ed-sec">
+        <h4>性别</h4>
+        <div class="chips">
+          <button class="chip${LOOK.gender === 'male' ? ' on' : ''}" data-k="gender" data-v="male">男生</button>
+          <button class="chip${LOOK.gender === 'female' ? ' on' : ''}" data-k="gender" data-v="female">女生</button>
+        </div>
+      </section>
+      <section class="ed-sec">
+        <h4>脸型</h4>
+        <div class="chips">${FACE_OPTIONS.map(f =>
+          `<button class="chip${LOOK.face === f.id ? ' on' : ''}" data-k="face" data-v="${f.id}">${f.name}</button>`).join('')}</div>
+      </section>
+      <section class="ed-sec">
+        <h4>发型</h4>
+        <div class="chips">${hairList.map(h =>
+          `<button class="chip${LOOK.hair === h.id ? ' on' : ''}" data-k="hair" data-v="${h.id}">${h.name}</button>`).join('')}</div>
+      </section>
+      ${swatchSection('发色', 'hairColor', HAIR_COLORS)}
+      ${swatchSection('上衣颜色', 'shirt', CLOTH_COLORS)}
+      ${swatchSection('裤子颜色', 'pants', CLOTH_COLORS)}
+      ${swatchSection('肤色', 'skin', SKIN_COLORS)}`;
+  }
+
+  edBody.addEventListener('click', e => {
+    const btn = e.target.closest('[data-k]');
+    if (!btn) return;
+    const k = btn.dataset.k;
+    const v = btn.dataset.v;
+    if (k === 'gender') {
+      LOOK.gender = v;
+      const list = HAIR_OPTIONS[v];
+      if (!list.some(h => h.id === LOOK.hair)) LOOK.hair = list[0].id;
+    } else if (k === 'face' || k === 'hair') {
+      LOOK[k] = v;
+    } else {
+      LOOK[k] = parseInt(v, 10);
+    }
+    saveLook();
+    applyPlayerLook();
+    buildEditor();
+  });
+
+  edBody.addEventListener('input', e => {
+    const inp = e.target;
+    if (!inp || inp.type !== 'color' || !inp.dataset.custom) return;
+    const k = inp.dataset.custom;
+    LOOK[k] = parseInt(inp.value.slice(1), 16);
+    saveLook();
+    applyPlayerLook();
+    const lab = inp.closest('.sw');
+    const box = inp.closest('.swatches');
+    if (lab && box) {
+      lab.style.background = inp.value;
+      box.querySelectorAll('.sw.on').forEach(s => s.classList.remove('on'));
+      lab.classList.add('on');
+    }
+  });
+
+  function openEditor() {
+    if (state !== 'menu' || editorOpen) return;
+    editorOpen = true;
+    buildEditor();
+    editorEl.classList.add('open');
+    overlay.classList.add('hidden');
+    bagBtn.classList.add('hidden');
+  }
+
+  function closeEditor() {
+    if (!editorOpen) return;
+    editorOpen = false;
+    editorEl.classList.remove('open');
+    bagBtn.classList.remove('hidden');
+    showStart();
+  }
+
+  bagBtn.addEventListener('click', () => { initAudio(); openEditor(); });
+  document.getElementById('edClose').addEventListener('click', closeEditor);
+  document.getElementById('edDone').addEventListener('click', closeEditor);
+
+
+  // ============================================================
+  // 气泡 & 特效
+  // ============================================================
+  const bubbles = [];
+
+  function bubbleTexture(text, color) {
+    const font = 58;
+    const m = document.createElement('canvas').getContext('2d');
+    m.font = '900 ' + font + 'px "Microsoft YaHei", sans-serif';
+    const tw = Math.ceil(m.measureText(text).width);
+    const w = Math.max(140, tw + 84);
+    const h = font + 92;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.font = '900 ' + font + 'px "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    roundRect(g, 8, 8, w - 16, h - 54, 28);
+    g.fillStyle = 'rgba(255,255,255,.97)'; g.fill();
+    g.lineWidth = 7; g.strokeStyle = color; g.stroke();
+    g.beginPath();
+    g.moveTo(w / 2 - 20, h - 48);
+    g.lineTo(w / 2 + 12, h - 48);
+    g.lineTo(w / 2 - 4, h - 12);
+    g.closePath();
+    g.fillStyle = 'rgba(255,255,255,.97)'; g.fill();
+    g.strokeStyle = color; g.lineWidth = 5; g.stroke();
+    g.fillStyle = '#151a24';
+    g.fillText(text, w / 2, (h - 46) / 2 + 6);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function speak(racer, text, color) {
+    const tex = bubbleTexture(text, color || racer.char.cfg.label);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: tex, transparent: true, depthTest: false, depthWrite: false
+    }));
+    const s = 0.0115;
+    sp.scale.set(tex.image.width * s, tex.image.height * s, 1);
+    sp.renderOrder = 20;
+    sp.position.set(racer.pos.x + 0.8, racer.pos.y + racer.char.headH + 0.9, racer.pos.z);
+    scene.add(sp);
+    bubbles.push({ sp, life: 2.1, racer, vy: 0.6 });
+  }
+
+  const effects = [];
+  function splat(x, y, z) {
+    const m = new THREE.Mesh(
+      new THREE.CircleGeometry(0.55, 12),
+      new THREE.MeshBasicMaterial({ color: 0x9bd44a, transparent: true, opacity: 0.85 })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y + 0.03, z);
+    scene.add(m);
+    effects.push({ mesh: m, life: 2.5 });
+  }
+
+  // ============================================================
+  // 音效（WebAudio 合成）
+  // ============================================================
+  let AC = null;
+  function initAudio() {
+    if (!AC) {
+      try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
+    }
+    if (AC && AC.state === 'suspended') AC.resume();
+  }
+
+  function beep(freq, dur, type, vol, slideTo) {
+    if (!AC) return;
+    const t = AC.currentTime;
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.1, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+
+  function noiseBurst(dur, vol, freq) {
+    if (!AC) return;
+    const t = AC.currentTime;
+    const len = Math.floor(AC.sampleRate * dur);
+    const buf = AC.createBuffer(1, len, AC.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = AC.createBufferSource();
+    src.buffer = buf;
+    const f = AC.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = freq || 900; f.Q.value = 0.8;
+    const g = AC.createGain();
+    g.gain.setValueAtTime(vol || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(AC.destination);
+    src.start(t);
+  }
+
+  // 真正的女声尖叫：锯齿谐波 + 失真 + 共振峰滤波 + 气声
+  let screamCurve = null;
+  function screamDistortion(amount) {
+    if (screamCurve) return screamCurve;
+    const n = 1024;
+    screamCurve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      screamCurve[i] = ((3 + amount) * x * 20 * Math.PI / 180) / (Math.PI + amount * Math.abs(x));
+    }
+    return screamCurve;
+  }
+
+  function sndScream(vol) {
+    if (!AC) return;
+    const t = AC.currentTime;
+    const out = AC.createGain();
+    out.gain.value = vol == null ? 0.2 : vol;
+    out.connect(AC.destination);
+
+    const env = AC.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.9, t + 0.05);
+    env.gain.setValueAtTime(0.9, t + 0.48);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+    env.connect(out);
+
+    const shaper = AC.createWaveShaper();
+    shaper.curve = screamDistortion(18);
+    shaper.oversample = '2x';
+    const band = AC.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(1150, t);
+    band.frequency.linearRampToValueAtTime(1600, t + 0.4);
+    band.Q.value = 1.15;
+    const hp = AC.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 460;
+    shaper.connect(band); band.connect(hp); hp.connect(env);
+
+    // 主声部：女声 "啊——"
+    const o1 = AC.createOscillator();
+    o1.type = 'sawtooth';
+    o1.frequency.setValueAtTime(760, t);
+    o1.frequency.exponentialRampToValueAtTime(1680, t + 0.12);
+    o1.frequency.exponentialRampToValueAtTime(1420, t + 0.34);
+    o1.frequency.exponentialRampToValueAtTime(920, t + 0.86);
+    o1.connect(shaper);
+
+    // 低八度增加胸腔厚度
+    const o2 = AC.createOscillator();
+    o2.type = 'square';
+    o2.frequency.setValueAtTime(383, t);
+    o2.frequency.exponentialRampToValueAtTime(842, t + 0.12);
+    o2.frequency.exponentialRampToValueAtTime(468, t + 0.86);
+    const o2g = AC.createGain();
+    o2g.gain.value = 0.32;
+    o2.connect(o2g); o2g.connect(shaper);
+
+    // 颤音，越叫越抖
+    const vib = AC.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.setValueAtTime(15, t);
+    vib.frequency.linearRampToValueAtTime(27, t + 0.75);
+    const vibG = AC.createGain();
+    vibG.gain.setValueAtTime(38, t);
+    vibG.gain.linearRampToValueAtTime(95, t + 0.55);
+    vib.connect(vibG);
+    vibG.connect(o1.frequency);
+    vibG.connect(o2.frequency);
+
+    // 气声
+    const nLen = Math.floor(AC.sampleRate * 0.9);
+    const buf = AC.createBuffer(1, nLen, AC.sampleRate);
+    const nd = buf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nLen);
+    const noise = AC.createBufferSource();
+    noise.buffer = buf;
+    const nf = AC.createBiquadFilter();
+    nf.type = 'bandpass'; nf.frequency.value = 3100; nf.Q.value = 0.7;
+    const ng = AC.createGain();
+    ng.gain.value = 0.18;
+    noise.connect(nf); nf.connect(ng); ng.connect(env);
+
+    const stop = t + 1.0;
+    o1.start(t); o2.start(t); vib.start(t); noise.start(t);
+    o1.stop(stop); o2.stop(stop); vib.stop(stop); noise.stop(stop);
+  }
+
+  function sndJump() { beep(420, 0.13, 'square', 0.06, 760); }
+  function sndLand() { noiseBurst(0.07, 0.06, 500); }
+  function sndSpit() { beep(900, 0.11, 'sawtooth', 0.06, 220); noiseBurst(0.08, 0.05, 1600); }
+  function sndTrip() { beep(180, 0.32, 'sawtooth', 0.12, 60); noiseBurst(0.25, 0.12, 350); }
+  function sndShove() { noiseBurst(0.12, 0.11, 260); beep(140, 0.14, 'square', 0.08, 90); }
+  function sndFinish() {
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.09), i * 105));
+  }
+  function sndBeep(n) { beep(n > 0 ? 520 : 880, 0.12, 'square', 0.1); }
+
+  // ============================================================
+  // 游戏状态
+  // ============================================================
+  let state = 'menu';          // menu | countdown | racing | finishing | lost | results
+  let timeLeft = RACE_TIME;
+  let elapsed = 0;
+  let countdownT = 0;
+  let lastCount = 0;
+  let goPlayed = false;
+  let finishDelay = 0;
+  let loseReason = '';
+  let loseT = 0;
+  let raceId = 0;
+  let toastT = 0;
+  let camYaw = 0;
+  let camDist = 15.5;
+  let camShake = 0;
+  let lastTickSecond = -1;
+  let finishOrder = [];
+
+  const keys = { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false, space: false };
+  let jumpPressed = false;
+
+  function fmtTime(t) {
+    t = Math.max(0, t);
+    const m = Math.floor(t / 60);
+    const s = Math.floor(t % 60);
+    return m + ':' + String(s).padStart(2, '0');
+  }
+  function hexColor(n) { return '#' + n.toString(16).padStart(6, '0'); }
+
+  // ============================================================
+  // UI
+  // ============================================================
+  function rosterHtml() {
+    return ROSTER.map(r => {
+      const isMe = !!r.isPlayer;
+      const top = isMe ? hexColor(LOOK.shirt) : r.top;
+      const bot = isMe ? hexColor(LOOK.pants) : r.bot;
+      const desc = isMe ? '自定义造型 · 点右下角的小书包捏脸换装' : r.desc;
+      return `
+      <div class="pcard${isMe ? ' me' : ''}">
+        <div class="pav">
+          <i style="background:${top}"></i>
+          <i style="background:${bot}"></i>
+          <i style="background:${r.shoe}"></i>
+        </div>
+        <div class="pinfo"><b>${r.name}</b><span>${desc}</span></div>
+      </div>`;
+    }).join('');
+  }
+
+  function showStart() {
+    state = 'menu';
+    hudEl.style.display = 'none';
+    countdownEl.textContent = '';
+    overlay.classList.remove('hidden');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="kicker">ROBLOX 风格 · 3 分钟 · 5 人竞速</div>
+      <h1>方块大冲关</h1>
+      <p class="sub">跳过平台，躲开机关，第一个冲过终点线！</p>
+      <div class="roster">${rosterHtml()}</div>
+      <ul class="rules">
+        <li>比赛限时 <b>3 分钟</b>，最先到达终点的是第一名，超时按进度排名。</li>
+        <li>四位对手会抢道：小粉和小雅会把你<b>推下平台</b>，被推倒就输了。</li>
+        <li>豆丁会朝你<b>吐口水</b>，踩到会滑倒，同样判负。</li>
+        <li>掉下赛道也算失败 —— 输了就整局重来，再来一次吧。</li>
+      </ul>
+      <button id="btnStart">开始游戏</button>
+      <div class="tip">按 空格 / 回车 也可以开始 · 右下角小书包可以捏脸换装</div>`;
+    document.getElementById('btnStart').addEventListener('click', startGame);
+  }
+
+  function showLost() {
+    hudEl.style.display = 'none';
+    countdownEl.textContent = '';
+    overlay.classList.remove('hidden');
+    panel.className = 'panel lost';
+    panel.innerHTML = `
+      <div class="kicker">ROUND OVER</div>
+      <h1>你输了！</h1>
+      <div class="reason">${loseReason}</div>
+      <p class="sub">被推倒、被口水绊倒、掉下赛道都算失败。3 分钟内重来一次还来得及！</p>
+      <button id="btnRetry">重新开始</button>
+      <div class="tip">按 R 也能重来</div>`;
+    document.getElementById('btnRetry').addEventListener('click', startGame);
+  }
+
+  function showResults(reason) {
+    hudEl.style.display = 'none';
+    countdownEl.textContent = '';
+    const order = computeOrder();
+    const myPlace = order.findIndex(r => r.isPlayer) + 1;
+    const me = order[myPlace - 1];
+    let title = '比赛结束';
+    let note = '';
+    if (reason === 'timeout') {
+      title = '时间到！';
+      note = '3 分钟结束，按当前进度排名。';
+    } else if (myPlace === 1) {
+      title = '你赢了！';
+      note = '第一个冲过终点线，第一名！';
+    } else {
+      title = '比赛结束';
+      note = me.finished ? '你完成了赛道。' : '还没到终点，下次快一点！';
+    }
+    const rows = order.map((r, i) => {
+      const t = r.finished ? fmtTimePrecise(r.finishTime) : Math.round(clamp(-r.pos.z / TRACK_LEN, 0, 1) * 100) + '%';
+      return `<tr class="${r.isPlayer ? 'me' : ''}">
+        <td class="pl">${i + 1}</td>
+        <td><span class="dot2" style="background:${hexColor(r.color)}"></span>${r.name}${r.isPlayer ? '（你）' : ''}</td>
+        <td class="tm">${r.finished ? '✓ ' + t : t}</td>
+      </tr>`;
+    }).join('');
+    overlay.classList.remove('hidden');
+    panel.className = 'panel';
+    panel.innerHTML = `
+      <div class="kicker">${reason === 'timeout' ? 'TIME UP' : 'FINISH'}</div>
+      <h1>${title}</h1>
+      <div class="place-big">你的名次：第 ${myPlace} 名</div>
+      <p class="sub">${note}</p>
+      <table class="res">
+        <thead><tr><th>名次</th><th>选手</th><th style="text-align:right">成绩 / 进度</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <button id="btnAgain">再来一局</button>`;
+    document.getElementById('btnAgain').addEventListener('click', startGame);
+  }
+
+  function fmtTimePrecise(t) {
+    if (t == null) return '—';
+    return t.toFixed(2) + 's';
+  }
+
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    toastT = 1.5;
+  }
+
+  function flashHit() {
+    hitflashEl.style.opacity = '1';
+    setTimeout(() => { hitflashEl.style.opacity = '0'; }, 140);
+  }
+
+  function hideOverlay() {
+    overlay.classList.add('hidden');
+    hudEl.style.display = 'block';
+  }
+
+  // ============================================================
+  // 重置 / 开始
+  // ============================================================
+  function resetRace() {
+    raceId++;
+    timeLeft = RACE_TIME;
+    elapsed = 0;
+    finishDelay = 0;
+    loseT = 0;
+    loseReason = '';
+    finishOrder = [];
+    lastTickSecond = -1;
+    camYaw = 0;
+    camShake = 0;
+    bubbles.forEach(b => { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); });
+    bubbles.length = 0;
+    effects.forEach(e => { scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.dispose(); });
+    effects.length = 0;
+    projectiles.forEach(p => scene.remove(p.mesh));
+    projectiles.length = 0;
+
+    // 玩家
+    PLAYER.pos.set(0, 0, 4);
+    PLAYER.vel.set(0, 0, 0);
+    PLAYER.char.group.rotation.set(0, Math.PI, 0);
+    PLAYER.finished = false;
+    PLAYER.finishPlace = 0;
+    PLAYER.finishTime = 0;
+    PLAYER.onGround = true;
+    PLAYER.coyote = 0;
+    PLAYER.jumpBuf = 0;
+    PLAYER.moving = 0;
+    PLAYER.standingPad = pads[0];
+    PLAYER.tripT = 0;
+    PLAYER.stumbleT = 0;
+    PLAYER.progress = 0;
+    PLAYER.char.head.rotation.x = 0;
+    PLAYER.char.armL.rotation.set(0, 0, 0);
+    PLAYER.char.armR.rotation.set(0, 0, 0);
+
+    // AI
+    ais.forEach((ai, i) => {
+      ai.pos.set(ai.def.spawn.x, 0, ai.def.spawn.z);
+      ai.char.group.rotation.set(0, Math.PI, 0);
+      ai.char.head.rotation.x = 0;
+      ai.char.armL.rotation.set(0, 0, 0);
+      ai.char.armR.rotation.set(0, 0, 0);
+      ai.racer.finished = false;
+      ai.racer.finishPlace = 0;
+      ai.racer.finishTime = 0;
+      ai.racer.progress = 0;
+      ai.idx = 1;
+      ai.mode = 'wait';
+      ai.waitT = 0.5 + i * 0.25;
+      ai.from.copy(ai.pos);
+      ai.t = 0;
+      ai.dur = 1;
+      ai.hopH = 1.2;
+      ai.shoveCd = rand(1.5, 3);
+      ai.spitCd = rand(2.5, 4.5);
+      ai.screamT = rand(2, 4);
+      ai.stumbleT = 0;
+      ai.speedMul = 1;
+      ai.poseT = 0;
+    });
+
+    // 平台复位
+    pads.forEach(pad => {
+      pad.x = pad.homeX;
+      pad.dx = 0;
+      pad.mesh.position.x = pad.homeX;
+      if (pad.bar) pad.bar.rotation.y = pad.spinAngle;
+    });
+
+    camPos.set(0, 11.8, 19.5);
+    camera.position.copy(camPos);
+    timerEl.textContent = fmtTime(RACE_TIME);
+    timerEl.classList.remove('warn');
+    updateRankHud(true);
+  }
+
+  function startGame() {
+    initAudio();
+    overlay.classList.add('hidden');
+    hudEl.style.display = 'block';
+    resetRace();
+    state = 'countdown';
+    countdownT = 3.55;
+    lastCount = 4;
+    goPlayed = false;
+    countdownEl.textContent = '3';
+  }
+
+  // ============================================================
+  // 输入
+  // ============================================================
+  window.addEventListener('keydown', e => {
+    const c = e.code;
+    if (editorOpen) {
+      if (c === 'Escape') closeEditor();
+      e.preventDefault();
+      return;
+    }
+    if (c === 'KeyW' || c === 'ArrowUp') { keys.w = keys.up = true; e.preventDefault(); }
+    if (c === 'KeyS' || c === 'ArrowDown') { keys.s = keys.down = true; e.preventDefault(); }
+    if (c === 'KeyA' || c === 'ArrowLeft') { keys.a = keys.left = true; e.preventDefault(); }
+    if (c === 'KeyD' || c === 'ArrowRight') { keys.d = keys.right = true; e.preventDefault(); }
+    if (c === 'Space') {
+      e.preventDefault();
+      if (state === 'menu') { startGame(); return; }
+      if (state === 'racing' || state === 'countdown') {
+        keys.space = true;
+        jumpPressed = true;
+      }
+      return;
+    }
+    if (c === 'Enter') {
+      if (state === 'menu') startGame();
+      return;
+    }
+    if (c === 'KeyR') {
+      if (state === 'lost' || state === 'results' || state === 'finishing') startGame();
+    }
+  });
+  window.addEventListener('keyup', e => {
+    const c = e.code;
+    if (c === 'KeyW' || c === 'ArrowUp') keys.w = keys.up = false;
+    if (c === 'KeyS' || c === 'ArrowDown') keys.s = keys.down = false;
+    if (c === 'KeyA' || c === 'ArrowLeft') keys.a = keys.left = false;
+    if (c === 'KeyD' || c === 'ArrowRight') keys.d = keys.right = false;
+    if (c === 'Space') keys.space = false;
+  });
+
+  let dragging = false, lastPX = 0;
+  canvas.addEventListener('pointerdown', e => {
+    dragging = true; lastPX = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastPX;
+    lastPX = e.clientX;
+    camYaw -= dx * 0.006;
+  });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    camDist = clamp(camDist + e.deltaY * 0.012, 9, 22);
+  }, { passive: false });
+
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  // ============================================================
+  // 平台 / 辅助
+  // ============================================================
+  function updatePads(dt, t) {
+    for (const pad of pads) {
+      if (pad.move) {
+        const nx = pad.homeX + Math.sin(t * pad.move.speed + (pad.move.phase || 0)) * pad.move.amp;
+        pad.dx = nx - pad.mesh.position.x;
+        pad.mesh.position.x = nx;
+        pad.x = nx;
+      } else {
+        pad.dx = 0;
+      }
+      if (pad.bar) {
+        pad.spinAngle += dt * pad.spin;
+        pad.bar.rotation.y = pad.spinAngle;
+      }
+    }
+  }
+
+  function inPadXZ(pad, x, z, margin) {
+    margin = margin || 0;
+    return Math.abs(x - pad.x) <= pad.w / 2 + margin && Math.abs(z - pad.z) <= pad.d / 2 + margin;
+  }
+
+  function padUnder(x, z, y, margin) {
+    let best = null;
+    for (const pad of pads) {
+      if (!inPadXZ(pad, x, z, margin || 0)) continue;
+      if (pad.top <= y + 0.25) {
+        if (!best || pad.top > best.top) best = pad;
+      }
+    }
+    return best;
+  }
+
+  // 高度差在 stepMax 以内的台阶可以直接迈上去
+  function stepPad(x, z, feetY, stepMax) {
+    let best = null;
+    for (const pad of pads) {
+      if (!inPadXZ(pad, x, z, 0.36)) continue;
+      if (pad.top > feetY + 0.02 && pad.top <= feetY + stepMax) {
+        if (!best || pad.top > best.top) best = pad;
+      }
+    }
+    return best;
+  }
+
+  // ============================================================
+  // 玩家
+  // ============================================================
+  function lose(reason) {
+    if (state !== 'racing') return;
+    state = 'lost';
+    loseReason = reason;
+    loseT = 0;
+    PLAYER.tripT = 0;
+    sndTrip();
+    flashHit();
+    showToast(reason);
+    const id = raceId;
+    setTimeout(() => {
+      if (raceId === id && state === 'lost') showLost();
+    }, 950);
+  }
+
+  function finishRacer(racer) {
+    if (racer.finished) return;
+    racer.finished = true;
+    racer.finishPlace = finishOrder.length + 1;
+    racer.finishTime = elapsed;
+    finishOrder.push(racer);
+    if (racer.isPlayer) {
+      if (state === 'racing') {
+        state = 'finishing';
+        finishDelay = 4.2;
+        sndFinish();
+        countdownEl.textContent = '到达终点！';
+        setTimeout(() => {
+          if (state === 'finishing') countdownEl.textContent = '';
+        }, 1200);
+      }
+      speak(racer, racer.finishPlace === 1 ? '第一名！' : '第 ' + racer.finishPlace + ' 名', '#ffd84d');
+    } else {
+      speak(racer, racer.finishPlace === 1 ? '我先到啦！' : '到啦！', hexColor(racer.color));
+    }
+  }
+
+  function updatePlayer(dt) {
+    const p = PLAYER;
+    if (p.finished) {
+      updateCharAnim(p.char, dt, 0, false, false, false, 0);
+      return;
+    }
+
+    // 输入方向（相机相对）
+    let ix = 0, iz = 0;
+    if (keys.w || keys.up) iz -= 1;
+    if (keys.s || keys.down) iz += 1;
+    if (keys.a || keys.left) ix -= 1;
+    if (keys.d || keys.right) ix += 1;
+    if (p.stumbleT > 0) { p.stumbleT -= dt; ix = 0; iz = 0; }
+
+    const fwd = new THREE.Vector3(Math.sin(camYaw), 0, -Math.cos(camYaw));
+    const right = new THREE.Vector3(Math.cos(camYaw), 0, Math.sin(camYaw));
+    const wish = new THREE.Vector3().addScaledVector(fwd, -iz).addScaledVector(right, ix);
+    if (wish.lengthSq() > 0) wish.normalize();
+
+    const targetVX = wish.x * MOVE_SPEED;
+    const targetVZ = wish.z * MOVE_SPEED;
+    const rate = p.onGround ? 16 : 5.5;
+    const k = 1 - Math.exp(-rate * dt);
+    p.vel.x = lerp(p.vel.x, targetVX, k);
+    p.vel.z = lerp(p.vel.z, targetVZ, k);
+
+    // 跳跃缓冲 / 土狼时间
+    if (jumpPressed) { p.jumpBuf = 0.16; jumpPressed = false; }
+    p.jumpBuf -= dt;
+    if (p.onGround) p.coyote = 0.12; else p.coyote -= dt;
+    if (p.jumpBuf > 0 && p.coyote > 0) {
+      p.vel.y = JUMP_V;
+      p.onGround = false;
+      p.coyote = 0;
+      p.jumpBuf = 0;
+      sndJump();
+    }
+
+    p.vel.y -= GRAVITY * dt;
+    if (p.vel.y < -38) p.vel.y = -38;
+
+    const prevY = p.pos.y;
+    p.pos.x += p.vel.x * dt;
+    p.pos.z += p.vel.z * dt;
+    p.pos.y += p.vel.y * dt;
+
+    // 移动平台带人
+    if (p.standingPad && p.standingPad.move && p.onGround) {
+      p.pos.x += p.standingPad.dx;
+    }
+
+    // 落地检测
+    let landed = null;
+    if (p.vel.y <= 0) {
+      for (const pad of pads) {
+        if (!inPadXZ(pad, p.pos.x, p.pos.z, 0.34)) continue;
+        if (prevY >= pad.top - 0.03 && p.pos.y <= pad.top + 0.001) {
+          if (!landed || pad.top > landed.top) landed = pad;
+        }
+      }
+    }
+    if (landed) {
+      if (!p.onGround && p.vel.y < -14) sndLand();
+      p.pos.y = landed.top;
+      p.vel.y = 0;
+      p.onGround = true;
+      p.standingPad = landed;
+      if (landed.finish) finishRacer(p);
+    } else if (p.onGround) {
+      // 台阶辅助优先：贴着略高的台阶直接走上去
+      const step = stepPad(p.pos.x, p.pos.z, p.pos.y, 0.52);
+      const sup = padUnder(p.pos.x, p.pos.z, p.pos.y, 0.34);
+      if (step) {
+        p.pos.y = step.top;
+        p.standingPad = step;
+        if (step.finish) finishRacer(p);
+      } else if (sup) {
+        p.pos.y = sup.top;
+        p.standingPad = sup;
+        if (sup.finish) finishRacer(p);
+      } else {
+        p.onGround = false;
+      }
+    }
+
+    // 旋转杆
+    if (state === 'racing') {
+      for (const pad of pads) {
+        if (!pad.bar) continue;
+        const ox = p.pos.x - pad.x, oz = p.pos.z - pad.z;
+        if (Math.hypot(ox, oz) > pad.spinLen / 2 + 1) continue;
+        const ang = pad.bar.rotation.y;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const proj = ox * ca - oz * sa;
+        const perp = Math.abs(ox * sa + oz * ca);
+        if (Math.abs(proj) < pad.spinLen / 2 + 0.35 && perp < 0.95 && p.pos.y > pad.top - 1.2 && p.pos.y < pad.top + 1.15) {
+          lose('被旋转杆扫倒了！');
+          return;
+        }
+      }
+    }
+
+    // AI 碰撞：推开 AI / 被 AI 推
+    const hspeed = Math.hypot(p.vel.x, p.vel.z);
+    for (const ai of ais) {
+      const dx = p.pos.x - ai.pos.x;
+      const dz = p.pos.z - ai.pos.z;
+      const d = Math.hypot(dx, dz);
+      const dy = Math.abs(p.pos.y - ai.pos.y);
+      if (d < 1.15 && dy < 2.0) {
+        if (hspeed > 3.2 && ai.stumbleT <= 0) {
+          ai.stumbleT = 0.65;
+          ai.mode = 'wait';
+          ai.waitT = 0.65;
+          speak(ai.racer, '喂！', hexColor(ai.racer.color));
+        }
+      }
+    }
+
+    // 掉出赛道
+    if (p.pos.y < -9) {
+      lose('你掉下赛道了！');
+      return;
+    }
+
+    // 朝向 & 动画
+    if (hspeed > 0.7) {
+      const targetRot = Math.atan2(p.vel.x, p.vel.z);
+      let diff = targetRot - p.char.group.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      p.char.group.rotation.y += diff * Math.min(1, dt * 14);
+    }
+    p.moving = hspeed;
+    updateCharAnim(p.char, dt, hspeed, hspeed > 0.5, !p.onGround, false, 0);
+    p.progress = -p.pos.z;
+  }
+
+  function updatePlayerLost(dt) {
+    const p = PLAYER;
+    p.tripT += dt;
+    const t = Math.min(1, p.tripT * 2.4);
+    p.char.group.rotation.x = -t * Math.PI * 0.48;
+    updateCharAnim(p.char, dt, 0, false, false, true, p.tripT);
+  }
+
+  // ============================================================
+  // AI
+  // ============================================================
+  function aiPadTarget(ai) {
+    const pad = pads[Math.min(ai.idx, pads.length - 1)];
+    return { x: pad.x, z: pad.z, y: pad.top, pad };
+  }
+
+  function aiArrive(ai) {
+    const pad = pads[ai.idx];
+    ai.pos.set(pad.x, pad.top, pad.z);
+    const isLast = ai.idx >= pads.length - 1;
+    if (isLast) {
+      finishRacer(ai.racer);
+      ai.mode = 'done';
+      return;
+    }
+    ai.idx++;
+    ai.mode = 'wait';
+    const d = ai.def;
+    let wait = rand(d.waitMin, d.waitMax);
+    if (d.poses && Math.random() < 0.55) {
+      wait = 1.0 + Math.random() * 0.7;
+      ai.mode = 'pose';
+      ai.poseT = wait;
+      speak(ai.racer, ['这关好简单哦~', '看我的发型！', '哼，菜鸟'][Math.floor(Math.random() * 3)], '#ffd23f');
+    }
+    if (ai.def.key === 'quiet' && Math.random() < 0.25) {
+      speak(ai.racer, '……', '#9db2cc');
+    }
+    ai.waitT = wait;
+  }
+
+  function aiStartHop(ai) {
+    const target = aiPadTarget(ai);
+    const dx = target.x - ai.pos.x;
+    const dz = target.z - ai.pos.z;
+    const dist = Math.hypot(dx, dz);
+    ai.from.copy(ai.pos);
+    ai.dur = Math.max(0.32, dist / (ai.def.speed * ai.speedMul));
+    ai.hopH = 0.9 + dist * 0.12 + Math.max(0, target.y - ai.pos.y) * 0.9;
+    ai.t = 0;
+    ai.mode = 'hop';
+    ai.char.group.rotation.y = Math.atan2(dx, dz);
+  }
+
+  function updateAI(ai, dt, timeNow) {
+    const r = ai.racer;
+    const d = ai.def;
+    if (r.finished) {
+      const pad = pads[pads.length - 1];
+      ai.pos.y = pad.top + Math.abs(Math.sin(timeNow * 2.4 + ai.idx)) * 0.35;
+      ai.char.group.rotation.y = Math.PI;
+      updateCharAnim(ai.char, dt, 0, false, Math.abs(Math.sin(timeNow * 2.4)) > 0.75, false, 0);
+      return;
+    }
+
+    // 打扰/表现
+    if (d.screams) {
+      ai.screamT -= dt;
+      if (ai.screamT <= 0) {
+        ai.screamT = rand(2.6, 4.6);
+        if (state === 'racing' || state === 'countdown') {
+          // 用真实的女声尖叫，而不是冒字
+          const dd = Math.hypot(PLAYER.pos.x - ai.pos.x, PLAYER.pos.z - ai.pos.z);
+          sndScream(clamp(0.3 - dd * 0.005, 0.045, 0.3));
+        }
+      }
+    }
+    if (d.spits) {
+      ai.spitCd -= dt;
+      if (ai.spitCd <= 0 && state === 'racing' && !PLAYER.finished) {
+        const dist = Math.hypot(PLAYER.pos.x - ai.pos.x, PLAYER.pos.z - ai.pos.z);
+        if (dist < 16 && PLAYER.pos.z < ai.pos.z + 2) {
+          spit(ai);
+          ai.spitCd = rand(2.4, 4.2);
+          speak(r, ['呸！', '略略略~', '哈哈哈！'][Math.floor(Math.random() * 3)], '#58a6ff');
+        } else {
+          ai.spitCd = 1.0;
+        }
+      }
+    }
+    if (d.shoves) {
+      ai.shoveCd -= dt;
+      const dist = Math.hypot(PLAYER.pos.x - ai.pos.x, PLAYER.pos.z - ai.pos.z);
+      const dy = Math.abs(PLAYER.pos.y - ai.pos.y);
+      if (ai.shoveCd <= 0 && state === 'racing' && !PLAYER.finished && dist < 1.55 && dy < 2.1) {
+        ai.shoveCd = rand(2.2, 3.4);
+        const dir = new THREE.Vector3(PLAYER.pos.x - ai.pos.x, 0, PLAYER.pos.z - ai.pos.z);
+        if (dir.lengthSq() < 0.001) dir.set(0, 0, -1);
+        dir.normalize();
+        PLAYER.vel.x += dir.x * 13 + (Math.random() - 0.5) * 3;
+        PLAYER.vel.z += dir.z * 13 + (Math.random() - 0.5) * 3;
+        PLAYER.vel.y = Math.max(PLAYER.vel.y, 4.2);
+        PLAYER.onGround = false;
+        PLAYER.stumbleT = 0.35;
+        camShake = 0.55;
+        sndShove();
+        flashHit();
+        showToast(d.name + ' 推了你一把！');
+        speak(r, d.shoveLine, hexColor(r.color));
+      }
+    }
+
+    if (ai.stumbleT > 0) {
+      ai.stumbleT -= dt;
+      updateCharAnim(ai.char, dt, 0, false, false, false, 0);
+      setPose(ai.char, '');
+      return;
+    }
+
+    const curPad = pads[Math.max(0, ai.idx - 1)];
+    if (curPad && curPad.move) ai.pos.x += curPad.dx;
+
+    if (ai.mode === 'pose') {
+      ai.poseT -= dt;
+      updateCharAnim(ai.char, dt, 0, false, false, false, 0);
+      setPose(ai.char, 'pose');
+      if (ai.poseT <= 0) {
+        ai.mode = 'wait';
+        ai.waitT = 0.12;
+        setPose(ai.char, '');
+      }
+      return;
+    }
+
+    if (ai.mode === 'wait') {
+      ai.waitT -= dt;
+      updateCharAnim(ai.char, dt, 0, false, false, false, 0);
+      if (d.key === 'quiet') setPose(ai.char, 'shy');
+      if (ai.waitT <= 0) {
+        setPose(ai.char, '');
+        aiStartHop(ai);
+      }
+    } else if (ai.mode === 'hop') {
+      ai.t += dt / ai.dur;
+      const target = aiPadTarget(ai);
+      const k = Math.min(1, ai.t);
+      ai.pos.x = lerp(ai.from.x, target.x, k);
+      ai.pos.z = lerp(ai.from.z, target.z, k);
+      ai.pos.y = lerp(ai.from.y, target.y, k) + Math.sin(Math.PI * k) * ai.hopH;
+      updateCharAnim(ai.char, dt, d.speed * ai.speedMul, k > 0.12 && k < 0.92, true, false, 0);
+      if (ai.t >= 1) aiArrive(ai);
+    }
+    r.progress = -ai.pos.z;
+  }
+
+  // ============================================================
+  // 口水
+  // ============================================================
+  const projectiles = [];
+  const spitGeo = new THREE.SphereGeometry(0.22, 10, 8);
+  const spitMat = new THREE.MeshLambertMaterial({ color: 0xa4e04d, emissive: 0x2f5c00 });
+
+  function spit(ai) {
+    const from = new THREE.Vector3(ai.pos.x, ai.pos.y + 3.05 * ai.scale, ai.pos.z);
+    const target = new THREE.Vector3(
+      PLAYER.pos.x + PLAYER.vel.x * 0.18,
+      PLAYER.pos.y + 2.1,
+      PLAYER.pos.z + PLAYER.vel.z * 0.18
+    );
+    const dir = target.sub(from);
+    const dist = dir.length();
+    dir.normalize();
+    const speed = 17;
+    const vel = dir.multiplyScalar(speed);
+    vel.y += dist * 0.12;
+    const mesh = new THREE.Mesh(spitGeo, spitMat);
+    mesh.position.copy(from);
+    scene.add(mesh);
+    projectiles.push({ mesh, vel, life: 2.6, from });
+    sndSpit();
+  }
+
+  function updateProjectiles(dt) {
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const pr = projectiles[i];
+      pr.life -= dt;
+      pr.vel.y -= 26 * dt;
+      pr.mesh.position.addScaledVector(pr.vel, dt);
+      const pp = pr.mesh.position;
+      // 命中玩家
+      if (state === 'racing' && !PLAYER.finished) {
+        const dx = pp.x - PLAYER.pos.x, dz = pp.z - PLAYER.pos.z, dy = pp.y - (PLAYER.pos.y + 1.6);
+        if (Math.hypot(dx, dz) < 0.95 && Math.abs(dy) < 1.7) {
+          scene.remove(pr.mesh);
+          projectiles.splice(i, 1);
+          lose('被豆丁的口水滑倒了！');
+          splat(PLAYER.pos.x, PLAYER.pos.y, PLAYER.pos.z);
+          return;
+        }
+      }
+      // 落地
+      const pad = padUnder(pp.x, pp.z, pp.y, 0);
+      let dead = false;
+      if (pad && pp.y <= pad.top + 0.12) {
+        splat(pp.x, pad.top, pp.z);
+        dead = true;
+      }
+      if (pp.y < -10 || pr.life <= 0) dead = true;
+      if (dead) {
+        scene.remove(pr.mesh);
+        projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  // ============================================================
+  // 排名
+  // ============================================================
+  function computeOrder() {
+    const list = racers.slice();
+    list.sort((a, b) => {
+      if (a.finished && b.finished) return a.finishPlace - b.finishPlace;
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      return b.progress - a.progress;
+    });
+    return list;
+  }
+
+  let lastRankUpdate = 0;
+  function updateRankHud(force) {
+    const now = performance.now();
+    if (!force && now - lastRankUpdate < 120) return;
+    lastRankUpdate = now;
+    const order = computeOrder();
+    rankListEl.innerHTML = order.map((r, i) => {
+      const pct = r.finished ? '✓' : Math.round(clamp(-r.pos.z / TRACK_LEN, 0, 1) * 100) + '%';
+      return `<div class="rank-row${r.isPlayer ? ' me' : ''}">
+        <span class="pl">${i + 1}</span>
+        <span class="dot" style="background:${hexColor(r.color)}"></span>
+        <span class="nm">${r.name}</span>
+        <span class="pct">${pct}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function updateHud(dt) {
+    if (state === 'menu' || state === 'results' || state === 'lost') {
+      hudEl.style.display = 'none';
+    } else {
+      hudEl.style.display = 'block';
+    }
+    timerEl.textContent = fmtTime(timeLeft);
+    timerEl.classList.toggle('warn', timeLeft <= 30 && state === 'racing');
+    bagBtn.classList.toggle('hidden', state !== 'menu' || editorOpen);
+    if (toastT > 0) {
+      toastT -= dt;
+      if (toastT <= 0) toastEl.classList.remove('show');
+    }
+  }
+
+  // ============================================================
+  // 相机
+  // ============================================================
+  function updateCamera(dt, timeNow) {
+    if (state === 'menu') {
+      if (editorOpen) {
+        // 捏脸时给玩家一个偏左的正面近景，右边留给面板
+        const ang = Math.sin(timeNow * 0.4) * 0.1;
+        const d = 9.6;
+        const p = PLAYER.pos;
+        camera.position.set(p.x + Math.sin(ang) * d, p.y + 4.4, p.z - Math.cos(ang) * d);
+        camera.lookAt(p.x - 2.6, p.y + 3.3, p.z);
+        camPos.copy(camera.position);
+        return;
+      }
+      const ang = timeNow * 0.16;
+      const r = 26;
+      const target = new THREE.Vector3(0, 2.6, 0);
+      camera.position.set(Math.sin(ang) * r, 10 + Math.sin(timeNow * 0.5) * 1.2, Math.cos(ang) * r + 2);
+      camera.lookAt(target);
+      camPos.copy(camera.position);
+      return;
+    }
+    const fwd = new THREE.Vector3(Math.sin(camYaw), 0, -Math.cos(camYaw));
+    const dist = camDist;
+    const height = dist * 0.62 + 2.2;
+    const desired = new THREE.Vector3(
+      PLAYER.pos.x - fwd.x * dist,
+      PLAYER.pos.y + height,
+      PLAYER.pos.z - fwd.z * dist
+    );
+    camPos.lerp(desired, 1 - Math.exp(-7.5 * dt));
+    camera.position.copy(camPos);
+    if (camShake > 0.002) {
+      camera.position.x += (Math.random() - 0.5) * camShake;
+      camera.position.y += (Math.random() - 0.5) * camShake;
+      camShake *= Math.pow(0.02, dt);
+    }
+    const look = new THREE.Vector3(
+      PLAYER.pos.x + fwd.x * 5,
+      PLAYER.pos.y + 3.0,
+      PLAYER.pos.z + fwd.z * 5
+    );
+    camera.lookAt(look);
+  }
+
+  // ============================================================
+  // 每帧更新
+  // ============================================================
+  let lastTime = performance.now();
+  let timeNow = 0;
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.06) dt = 0.06;
+    timeNow += dt;
+
+    updatePads(dt, timeNow);
+
+    // 云飘
+    for (const c of clouds) {
+      c.g.position.x += c.sp * dt;
+      if (c.g.position.x > 130) c.g.position.x = -130;
+    }
+
+    if (state === 'countdown') {
+      countdownT -= dt;
+      const n = Math.ceil(countdownT);
+      if (n > 0) {
+        countdownEl.textContent = String(n);
+        if (n !== lastCount) { lastCount = n; sndBeep(n); }
+      } else {
+        countdownEl.textContent = 'GO!';
+        if (!goPlayed) { goPlayed = true; sndBeep(0); }
+        if (countdownT <= -0.35) {
+          countdownEl.textContent = '';
+          state = 'racing';
+        }
+      }
+      updateCharAnim(PLAYER.char, dt, 0, false, false, false, 0);
+      ais.forEach(ai => updateCharAnim(ai.char, dt, 0, false, false, false, 0));
+    } else if (state === 'menu') {
+      // 首页待机小动作，捏脸时能看清角色
+      updateCharAnim(PLAYER.char, dt, 0, false, false, false, 0);
+      ais.forEach(ai => updateCharAnim(ai.char, dt, 0, false, false, false, 0));
+    } else if (state === 'racing') {
+      elapsed += dt;
+      timeLeft = RACE_TIME - elapsed;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        endRace('timeout');
+      } else {
+        updatePlayer(dt);
+        ais.forEach(ai => { if (state === 'racing') updateAI(ai, dt, timeNow); });
+        updateProjectiles(dt);
+        // 最后 10 秒滴answer
+        const sec = Math.ceil(timeLeft);
+        if (sec <= 10 && sec !== lastTickSecond) {
+          lastTickSecond = sec;
+          beep(sec <= 3 ? 980 : 700, 0.08, 'square', 0.07);
+        }
+      }
+    } else if (state === 'finishing') {
+      finishDelay -= dt;
+      ais.forEach(ai => updateAI(ai, dt, timeNow));
+      updateProjectiles(dt);
+      updatePlayerFinished(dt);
+      if (finishDelay <= 0) endRace('done');
+    } else if (state === 'lost') {
+      updatePlayerLost(dt);
+    } else if (state === 'results') {
+      // 静止
+    }
+
+    updateBubbles(dt);
+    updateEffects(dt);
+    updateShadows();
+    updateCamera(dt, timeNow);
+    updateHud(dt);
+    if (state === 'racing' || state === 'finishing') updateRankHud(false);
+    if (DEBUG) updateDebugPanel(dt);
+
+    renderer.render(scene, camera);
+  }
+
+  // 调试面板（仅在 URL 带 ?debug 时显示，不影响正常游戏）
+  const DEBUG = /[?&]debug/.test(location.search);
+  const dbgEl = document.getElementById('dbg');
+  if (DEBUG) dbgEl.classList.add('on');
+  let dbgT = 0;
+  function updateDebugPanel(dt) {
+    dbgT -= dt;
+    if (dbgT > 0) return;
+    dbgT = 0.25;
+    const lines = ['state=' + state + '  time=' + timeLeft.toFixed(1) + '  camYaw=' + camYaw.toFixed(2)];
+    lines.push('YOU z=' + PLAYER.pos.z.toFixed(1) + ' y=' + PLAYER.pos.y.toFixed(1) + ' pad=' + (PLAYER.standingPad ? PLAYER.standingPad.index : '-') + ' ground=' + PLAYER.onGround);
+    for (const ai of ais) {
+      lines.push(ai.def.name + ' idx=' + ai.idx + ' mode=' + ai.mode + ' x=' + ai.pos.x.toFixed(1) + ' z=' + ai.pos.z.toFixed(1) + ' y=' + ai.pos.y.toFixed(1));
+    }
+    dbgEl.textContent = lines.join('\n');
+  }
+
+  function updatePlayerFinished(dt) {
+    // 到达终点后停下
+    PLAYER.vel.set(0, 0, 0);
+    updateCharAnim(PLAYER.char, dt, 0, false, false, false, 0);
+    PLAYER.pos.y = Math.abs(Math.sin(timeNow * 3)) * 0.25 + pads[pads.length - 1].top;
+  }
+
+  function endRace(reason) {
+    if (state === 'results') return;
+    state = 'results';
+    updateRankHud(true);
+    setTimeout(() => {
+      if (state === 'results') showResults(reason);
+    }, 350);
+  }
+
+  function updateBubbles(dt) {
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const b = bubbles[i];
+      b.life -= dt;
+      if (b.life <= 0) {
+        scene.remove(b.sp);
+        b.sp.material.map.dispose();
+        b.sp.material.dispose();
+        bubbles.splice(i, 1);
+        continue;
+      }
+      const r = b.racer;
+      b.sp.position.set(
+        r.pos.x + 0.85,
+        r.pos.y + (r.char ? r.char.headH : 7.4) + 0.95 + Math.sin(timeNow * 3 + i) * 0.08,
+        r.pos.z
+      );
+    }
+  }
+
+  function updateEffects(dt) {
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const e = effects[i];
+      e.life -= dt;
+      if (e.life <= 0) {
+        scene.remove(e.mesh);
+        e.mesh.geometry.dispose();
+        e.mesh.material.dispose();
+        effects.splice(i, 1);
+      } else {
+        e.mesh.material.opacity = Math.max(0, Math.min(0.85, e.life * 0.5));
+      }
+    }
+  }
+
+  function updateShadows() {
+    const all = [PLAYER, ...ais.map(a => a.racer)];
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      const sh = shadows[i];
+      const leap = 1.35;
+      const pad = (function () {
+        let best = null;
+        for (const p of pads) {
+          if (!inPadXZ(p, r.pos.x, r.pos.z, 0.2)) continue;
+          if (p.top <= r.pos.y + 0.3) {
+            if (!best || p.top > best.top) best = p;
+          }
+        }
+        return best;
+      })();
+      if (!pad) { sh.visible = false; continue; }
+      sh.visible = true;
+      const h = Math.max(0, r.pos.y - pad.top);
+      const k = clamp(1 - h / 8, 0.35, 1);
+      sh.position.set(r.pos.x, pad.top + 0.035, r.pos.z);
+      sh.scale.setScalar(k * (r.char.scale || 1) * 0.95);
+      sh.material.opacity = 0.75 * k;
+    }
+    // 名牌
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      const l = labelSprites[i];
+      l.position.set(r.pos.x, r.pos.y + r.char.headH + 0.25, r.pos.z);
+    }
+  }
+
+  // ============================================================
+  // 启动
+  // ============================================================
+  showStart();
+  requestAnimationFrame(tick);
+
+  // 暴露一点调试信息（不影响游戏）
+  window.__game = { PLAYER, ais, pads, getState: () => state, startGame };
+})();
+</script>
+</body>
+</html>
